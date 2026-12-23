@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>방 배정</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 교사용</a>
+    <nav class="nav"><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">이삭의 집</span><h1>방 배정</h1>
+      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 배정해요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+
+    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const app = document.getElementById("app");
+    let pw, data, dirty = false, filter = "전체", find = "";
+    const picked = new Set();
+    addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+
+    const roomOf = (label) => data.rooms.find((r) => r.names.includes(label));
+    const person = (label) => data.people.find((p) => p.label === label);
+    const about = (p) => (p.kind !== "학생" ? p.kind : `고${p.grade}${p.gender ? ` ${p.gender}` : ""}`);
+    const FILTERS = { 전체: () => true, 남학생: (p) => p.gender === "남", 여학생: (p) => p.gender === "여", 교사: (p) => p.kind !== "학생" };
+    const FLOORS = { "1층": "대세미나실, 소세미나실, 탕비실", "2층": "소세미나실, 남녀 샤워실과 화장실", "3층": "이불보관함, 화장실" };
+
+    // 저녁에 참석하지 않으면 그날 자지 않을 가능성이 크다
+    const nightNote = (p) => {
+      if (!p?.nights) return "";
+      const off = ["11일", "12일"].filter((_, i) => p.nights[i] === false);
+      return off.length ? `${off.join(", ")} ${p.kind === "학생" ? "저녁 불참" : "숙박 안 함"}` : "";
+    };
+
+    function problems() {
+      const list = [];
+      for (const r of data.rooms) {
+        if (r.capacity && r.names.length > +r.capacity) list.push(`${r.room}: 정원 ${r.capacity}명인데 ${r.names.length}명이에요.`);
+        for (const n of r.names) {
+          const p = person(n);
+          if (!p) list.push(`${r.room}: "${n}" 이름이 명단에 없어요.`);
+          else if (r.gender && p.gender && r.gender !== p.gender) list.push(`${r.room}: ${n}님은 ${p.gender}학생인데 ${r.gender}자 방이에요.`);
+        }
+        const genders = new Set(r.names.map((n) => person(n)?.gender).filter(Boolean));
+        if (genders.size > 1) list.push(`${r.room}: 남학생과 여학생이 함께 있어요.`);
+      }
+      const all = data.rooms.flatMap((r) => r.names);
+      new Set(all.filter((n, i) => all.indexOf(n) !== i)).forEach((n) => list.push(`${n}님이 두 방에 있어요.`));
+      return list;
+    }
+
+    const chip = (label) => {
+      const p = person(label);
+      const note = p ? nightNote(p) : "명단에 없음";
+      const inner = `${esc(label)} <small>${p ? about(p) : ""}${note ? ` · ${note}` : ""}</small>`;
+      return data.canEdit ? `<button type="button" class="tag person" data-person="${esc(label)}" aria-pressed="${picked.has(label)}">${inner}</button>` : `<span class="tag person ${find && label.includes(find) ? "hit" : ""}">${inner}</span>`;
+    };
+
+    function draw() {
+      const waiting = data.people.filter((p) => !roomOf(p.label));
+      const shown = waiting.filter(FILTERS[filter]);
+      const issues = problems();
+      const floors = [...new Set(data.rooms.map((r) => r.floor))];
+      const edit = data.canEdit;
+      app.innerHTML = `
+        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">이삭의 집</span><h1 style="font-size:26px">방 배정</h1>
+          <p class="muted" style="margin:0">${edit ? "이름을 고른 뒤 방의 '여기로'를 누르세요. 여러 명을 한 번에 옮길 수 있어요." : "배정은 관리자가 바꿀 수 있어요."}</p></div>
+        ${issues.length ? `<div class="notice-box"><b>확인할 것 ${issues.length}</b><br>${issues.map(esc).join("<br>")}</div>` : ""}
+        ${edit ? `<section style="margin-top:20px"><h2>아직 방이 없는 사람 <span class="muted">${waiting.length} / ${data.people.length}</span></h2>
+          <div class="tabs">${Object.keys(FILTERS).map((f) => `<button class="tab" type="button" data-filter="${f}" aria-selected="${f === filter}">${f} ${waiting.filter(FILTERS[f]).length}</button>`).join("")}</div>
+          <div class="card tags">${shown.map((p) => chip(p.label)).join("") || `<span class="muted">${data.people.length ? "모두 배정했어요." : "신청한 학생이나 교사 명단이 아직 없어요."}</span>`}</div></section>`
+        : `<input class="input" id="find" type="search" placeholder="이름 찾기" aria-label="이름 찾기" value="${esc(find)}" style="margin-top:16px">
+          <p class="muted">방이 정해지지 않은 사람 ${waiting.length}명</p>`}
+        ${floors.map((f) => `<section style="margin-top:28px"><h2>${esc(f)}</h2><p class="lead">${esc(FLOORS[f] || "")}</p><div class="rooms">
+          ${data.rooms.filter((r) => r.floor === f).map((r) => `<div class="card room">
+            <div class="room-head"><b>${esc(r.room)}</b><span class="muted">${r.gender ? `${esc(r.gender)} · ` : ""}${r.names.length}${r.capacity ? ` / ${esc(r.capacity)}` : ""}명</span>
+              ${edit ? `<button class="btn" type="button" data-put="${esc(r.room)}" ${picked.size ? "" : "hidden"}>여기로</button>` : ""}</div>
+            <div class="tags">${r.names.map(chip).join("") || `<span class="muted">비어 있음</span>`}</div>
+            ${r.note && !edit ? `<p class="muted" style="margin:8px 0 0">${esc(r.note)}</p>` : ""}
+            ${edit ? `<div class="room-set"><select class="input" data-set="gender" data-room="${esc(r.room)}" aria-label="${esc(r.room)} 남녀 구분">${[["", "남녀 미정"], ["남", "남"], ["여", "여"]].map(([v, l]) => `<option value="${v}" ${v === r.gender ? "selected" : ""}>${l}</option>`).join("")}</select>
+              <input class="input" data-set="capacity" data-room="${esc(r.room)}" inputmode="numeric" maxlength="2" placeholder="정원" aria-label="${esc(r.room)} 정원" value="${esc(r.capacity)}">
+              <input class="input" data-set="note" data-room="${esc(r.room)}" maxlength="100" placeholder="메모" aria-label="${esc(r.room)} 메모" value="${esc(r.note)}"></div>` : ""}
+          </div>`).join("")}</div></section>`).join("")}
+        ${edit ? `<div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${picked.size ? `${picked.size}명 고름` : dirty ? "아직 저장하지 않았어요" : ""}</span>
+          ${picked.size ? `<button class="btn" id="out" type="button">방에서 빼기</button><button class="btn" id="clear" type="button">고르기 취소</button>` : ""}
+          <button class="btn primary" id="save" type="button" ${dirty ? "" : "disabled"}>저장</button></div></div>` : ""}`;
+    }
+
+    function move(room) {
+      for (const r of data.rooms) r.names = r.names.filter((n) => !picked.has(n));
+      if (room) room.names.push(...picked);
+      picked.clear(); dirty = true; draw();
+    }
+
+    app.addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t || !data) return;
+      if (t.dataset.person) { picked.has(t.dataset.person) ? picked.delete(t.dataset.person) : picked.add(t.dataset.person); draw(); }
+      else if (t.dataset.filter) { filter = t.dataset.filter; draw(); }
+      else if (t.dataset.put) move(data.rooms.find((r) => r.room === t.dataset.put));
+      else if (t.id === "out") move(null);
+      else if (t.id === "clear") { picked.clear(); draw(); }
+      else if (t.id === "save") {
+        t.disabled = true; app.inert = true;
+        document.getElementById("note").textContent = "저장하는 중…";
+        try {
+          const r = await callServer(endpoint, { action: "roomsSave", password: pw, rooms: data.rooms, version: data.version });
+          Object.assign(data, { rooms: r.rooms, version: r.version }); dirty = false; draw();
+          document.getElementById("note").textContent = "저장했어요";
+        } catch (err) { document.getElementById("note").textContent = err.message; t.disabled = false; }
+        app.inert = false;
+      }
+    });
+    app.addEventListener("input", (e) => {
+      if (e.target.id === "find") { find = e.target.value.trim(); draw(); const f = document.getElementById("find"); f.focus(); f.setSelectionRange(find.length, find.length); document.querySelector(".hit")?.scrollIntoView({ block: "center" }); return; }
+      const { set, room } = e.target.dataset;
+      if (!set) return;
+      data.rooms.find((r) => r.room === room)[set] = set === "capacity" ? e.target.value.replace(/\D/g, "") : e.target.value;
+      dirty = true; document.getElementById("save").disabled = false;
+      document.getElementById("note").textContent = "아직 저장하지 않았어요";
+    });
+    app.addEventListener("change", (e) => { if (e.target.dataset.set === "gender") draw(); });
+
+    async function unlock(password) {
+      const error = document.getElementById("error");
+      if (!endpoint) { error.textContent = "구글 시트를 연결한 뒤에 쓸 수 있어요."; return; }
+      const btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "확인 중…";
+      try {
+        data = await callServer(endpoint, { action: "rooms", password });
+        pw = password;
+        sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
+        document.getElementById("logout").hidden = false;
+        draw();
+      } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+    document.getElementById("logout").addEventListener("click", (e) => {
+      e.preventDefault();
+      if (dirty && !confirm("저장하지 않은 배정이 있어요. 나갈까요?")) return;
+      dirty = false; sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload();
+    });
+    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem("teacher-pw");
+    if (saved) unlock(saved);
+  </script>
+</body>
+</html>
