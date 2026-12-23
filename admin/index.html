@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>페이지 수정</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../">← 안내 페이지</a>
+      <nav class="nav" id="nav" hidden><a href="../teacher/">교사용</a><a href="#" id="logout">잠금</a></nav>
+    </div>
+  </header>
+
+  <main id="app">
+    <form class="lock" id="lock">
+      <span class="eyebrow">관리자</span>
+      <h1>페이지 수정</h1>
+      <p class="muted">관리자 비밀번호를 입력하세요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <p class="error" id="error" role="alert"></p>
+      <button class="btn primary block" type="submit">열기</button>
+    </form>
+  </main>
+
+  <script type="module">
+    import { callServer, copyText, esc } from "../assets/common.js";
+    import { answered } from "../assets/questions.js";
+
+    const KEY = "admin-pw";
+    const file = await (await fetch("../data/camp.json", { cache: "no-cache" })).json();
+    const { endpoint } = file.register;
+    const total = (await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json()).groups.flatMap((g) => g.questions).length;
+    const call = (body) => callServer(endpoint, { ...body, password: sessionStorage.getItem(KEY) });
+
+    /* ---------- 고칠 수 있는 영역 ---------- */
+    const text = (key, label) => ({ key, label, type: "text" });
+    const area = (key, label) => ({ key, label, type: "area" });
+    const list = (key, label, of, name) => ({ key, label, type: "list", of, name });
+    const money = [text("item", "항목"), { key: "amount", label: "올해 금액", type: "number" }, { key: "lastYear", label: "전년 금액", type: "number" }];
+
+    const PUBLIC = [
+      { key: "meta", title: "주제와 날짜", of: [text("theme", "주제"), text("subtitle", "부제"), area("verse", "주제 성구"), text("verseRef", "성구 위치 (예: 롬 12:1-2)"), area("message", "기억할 한 문장"), text("datesLabel", "일시")] },
+      { key: "fee", title: "회비와 계좌", of: [text("amount", "회비"), text("bank", "은행"), text("account", "계좌번호"), text("holder", "예금주"), area("memo", "입금 안내"), area("policy", "회비 안내")] },
+      { key: "contacts", title: "문의 연락처", of: list("", "", [text("role", "역할"), text("name", "이름"), text("phone", "전화번호")], "연락처") },
+      { key: "packing", title: "준비물", of: list("", "", text("", "준비물"), "준비물") },
+      { key: "packingNote", title: "준비물 안내 문구", of: area("", "준비물 아래에 나오는 문구") },
+      { key: "scheduleNote", title: "일정 안내 문구", of: area("", "일정 위에 나오는 문구") },
+      { key: "schedule", title: "일정", of: list("", "", [text("label", "날짜 이름"), { key: "date", label: "날짜", type: "date" }, list("items", "순서", [text("time", "시간"), text("title", "내용")], "순서")], "날짜") },
+      { key: "verses", title: "예배 말씀", of: list("", "", [text("service", "예배"), text("title", "설교 제목"), text("ref", "본문"), area("message", "한 문장 메시지")], "예배") },
+      { key: "meals", title: "식사 암송 구절", of: list("", "", [text("meal", "식사"), text("ref", "위치 (예: 롬 1:16)"), area("text", "암송 구절")], "식사") },
+      { key: "venue", title: "장소", of: [text("name", "짧은 이름"), text("detail", "장소"), text("address", "주소"), area("transport", "이동")] },
+      { key: "notices", title: "알려 드립니다", of: list("", "", [text("title", "제목"), area("body", "내용")], "알림") },
+      { key: "prayers", title: "기도제목", of: list("", "", [text("who", "대상"), area("text", "기도제목")], "기도제목") },
+    ];
+    const TEACHER = [
+      { key: "briefing", title: "브리핑", of: list("", "", [text("title", "제목"), list("items", "내용", area("", "내용"), "내용")], "브리핑") },
+      { key: "timeline", title: "준비 타임라인", of: list("", "", [{ key: "due", label: "마감일", type: "date" }, text("title", "할 일"), text("owner", "담당"), { key: "status", label: "상태", type: "select", options: [["todo", "예정"], ["doing", "진행중"], ["done", "완료"]] }], "할 일") },
+      { key: "budget", title: "예산", of: [area("note", "안내 문구 (항목 이름은 회계 장부의 분류와 같게 적어야 결산이 붙어요. 두 분류를 합치려면 +로 이어 적어요.)"), list("income", "수입", money, "수입 항목"), list("expense", "지출", money, "지출 항목")] },
+    ];
+
+    /* ---------- 입력 화면 만들기: { el, get } 을 돌려준다 ---------- */
+    let seq = 0;
+    const make = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+
+    function build(of, value) {
+      if (Array.isArray(of)) return buildObject(of, value || {});
+      if (of.type === "list") return buildList(of, value || []);
+      const id = `f${++seq}`;
+      const v = esc(value);
+      const input = {
+        area: `<textarea class="input" id="${id}" rows="3">${v}</textarea>`,
+        select: `<select class="input" id="${id}">${(of.options || []).map(([k, l]) => `<option value="${k}" ${k === value ? "selected" : ""}>${l}</option>`).join("")}</select>`,
+        number: `<input class="input" id="${id}" inputmode="numeric" value="${value == null ? "" : Number(value).toLocaleString("ko-KR")}" placeholder="미정">`,
+      }[of.type] || `<input class="input" id="${id}" type="${of.type}" value="${v}">`;
+      const el = make(`<div class="field"><label for="${id}">${esc(of.label)}</label>${input}</div>`);
+      const field = el.querySelector(".input");
+      return {
+        el,
+        get: () => {
+          if (of.type !== "number") return field.value.trim();
+          const digits = field.value.replace(/[^\d]/g, "");
+          return digits ? Number(digits) : null;
+        },
+      };
+    }
+
+    function buildObject(fields, value) {
+      const el = document.createElement("div");
+      const parts = fields.map((f) => { const p = build(f, value[f.key]); el.append(p.el); return [f.key, p]; });
+      // 화면에 없는 값은 그대로 둔다
+      return { el, get: () => ({ ...value, ...Object.fromEntries(parts.map(([k, p]) => [k, p.get()])) }) };
+    }
+
+    function buildList(def, values) {
+      const el = make(`<div class="field">${def.label ? `<span class="label">${esc(def.label)}</span>` : ""}<div class="items"></div><button class="btn" type="button">+ ${esc(def.name)} 추가</button></div>`);
+      const box = el.querySelector(".items");
+      const parts = new Map();
+      const changed = () => el.dispatchEvent(new Event("input", { bubbles: true }));
+      const add = (value) => {
+        const part = build(def.of, value);
+        const item = make(`<div class="item"><div class="item-bar">
+          <button class="btn" type="button" data-do="up" aria-label="위로">↑</button>
+          <button class="btn" type="button" data-do="down" aria-label="아래로">↓</button>
+          <button class="btn" type="button" data-do="del">삭제</button></div></div>`);
+        item.prepend(part.el);
+        parts.set(item, part);
+        item.querySelector(":scope > .item-bar").addEventListener("click", (e) => {
+          const act = e.target.dataset.do;
+          if (act === "up" && item.previousElementSibling) item.previousElementSibling.before(item);
+          else if (act === "down" && item.nextElementSibling) item.nextElementSibling.after(item);
+          else if (act === "del") item.remove();
+          else return;
+          changed();
+        });
+        box.append(item);
+        return item;
+      };
+      values.forEach(add);
+      el.querySelector(":scope > .btn").addEventListener("click", () => { add().querySelector(".input")?.focus(); changed(); });
+      return { el, get: () => [...box.children].map((item) => parts.get(item).get()) };
+    }
+
+    /* ---------- 화면 ---------- */
+    const dirty = new Set();
+    addEventListener("beforeunload", (e) => { if (dirty.size) e.preventDefault(); });
+
+    function editor(section, value, version) {
+      const card = make(`<details class="card group editor" id="${section.key}"><summary>${esc(section.title)}</summary>
+        <div class="body"><div class="save-bar"><button class="btn primary" type="button" disabled>저장</button><span class="muted" role="status"></span></div></div></details>`);
+      const body = card.querySelector(".body");
+      const bar = card.querySelector(".save-bar");
+      const [btn, note] = bar.children;
+      const part = build(section.of, value);
+      body.prepend(part.el);
+      part.el.addEventListener("input", () => { dirty.add(section.key); btn.disabled = false; note.textContent = "아직 저장하지 않았어요."; });
+      btn.addEventListener("click", async () => {
+        btn.disabled = true; note.textContent = "저장하는 중…";
+        dirty.delete(section.key);
+        try {
+          version = (await call({ action: "save", key: section.key, value: part.get(), version })).version;
+          if (!dirty.has(section.key)) note.textContent = "저장했어요.";
+        } catch (e) {
+          dirty.add(section.key); btn.disabled = false; note.textContent = e.message;
+        }
+      });
+      return card;
+    }
+
+    function render(server) {
+      const app = document.getElementById("app");
+      document.getElementById("nav").hidden = false;
+      app.innerHTML = `
+        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">관리자</span><h1 style="font-size:26px">페이지 수정</h1>
+          <p class="muted" style="margin:0">고칠 영역을 열어 바꾸고, 영역마다 저장을 눌러 주세요.</p></div>
+        <section><h2>참가 신청</h2><div class="card switch-row"><b id="open-state"></b><button class="btn" id="open-btn" type="button"></button></div></section>
+        <section><h2>교역자 질문지</h2><div class="card"><div class="switch-row"><b id="ask-state"></b><span><a class="btn" id="ask-open" target="_blank" rel="noopener">열기</a> <button class="btn" id="ask-copy" type="button">링크 복사</button></span></div>
+          <p class="muted" style="margin:10px 0 0">이 링크를 가진 사람은 답을 보고 고칠 수 있어요. 담당 교역자에게만 보내 주세요. 답은 <a href="../teacher/#pastor">교사용 페이지</a>에 모여요.</p></div></section>
+        <section><h2>방 배정</h2><div class="card switch-row"><b>이삭의 집</b><a class="btn" href="../rooms/">배정하기</a></div></section>
+        <section><h2>예배 담당과 콘티</h2><div class="card switch-row"><b>예배 4번</b><a class="btn" href="../worship/">배정하기</a></div></section>
+        <section id="public"><h2>누구나 보는 내용</h2><p class="lead">학생 이름이나 연락처 같은 개인정보는 적지 마세요.</p></section>
+        <section id="teachers"><h2>교사만 보는 내용</h2><p class="lead">역할, 물품, 음향, 불침번은 구글 시트에서 고쳐요.</p></section>`;
+      const put = (id, sections) => sections.forEach((s) => {
+        const saved = server.content[s.key];
+        const base = file[s.key];
+        const isObject = base && typeof base === "object" && !Array.isArray(base);
+        const value = !saved ? base : isObject ? { ...base, ...saved.value } : saved.value;
+        document.getElementById(id).append(editor(s, value, saved?.version || ""));
+      });
+      put("public", PUBLIC);
+      put("teachers", TEACHER);
+
+      const btn = document.getElementById("open-btn");
+      const show = (open) => {
+        document.getElementById("open-state").textContent = open ? "신청을 받고 있어요" : "신청이 닫혀 있어요";
+        btn.textContent = open ? "신청 닫기" : "신청 열기";
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try { show((await call({ action: "open", open: !open })).open); }
+          catch (e) { document.getElementById("open-state").textContent = e.message; }
+          btn.disabled = false;
+        };
+      };
+      show(server.open);
+
+      const link = new URL(`../pastor/#${server.pastorKey}`, location.href).href;
+      document.getElementById("ask-open").href = link;
+      document.getElementById("ask-copy").onclick = (e) => copyText(link, e.currentTarget);
+      const replies = Object.values(server.content.pastor?.value || {}).filter(answered).length;
+      document.getElementById("ask-state").textContent = replies ? `${total}개 중 ${replies}개 답함` : "아직 답이 없어요";
+      jump();
+    }
+
+    // 안내 페이지의 "수정" 버튼으로 오면 그 영역을 연다
+    function jump() {
+      const el = document.getElementById(location.hash.slice(1));
+      if (el?.classList.contains("editor")) { el.open = true; el.scrollIntoView(); }
+    }
+    addEventListener("hashchange", jump);
+
+    async function unlock() {
+      const error = document.getElementById("error");
+      const btn = document.querySelector("#lock button");
+      if (!endpoint) { error.textContent = "구글 시트를 연결한 뒤에 쓸 수 있어요."; return; }
+      btn.disabled = true; btn.textContent = "확인 중…";
+      try {
+        render(await call({ action: "admin" }));
+      } catch (e) {
+        sessionStorage.removeItem(KEY);
+        error.textContent = e.message;
+        btn.disabled = false; btn.textContent = "열기";
+      }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => {
+      e.preventDefault();
+      sessionStorage.setItem(KEY, document.getElementById("pw").value);
+      unlock();
+    });
+    document.getElementById("logout").addEventListener("click", (e) => {
+      e.preventDefault(); sessionStorage.removeItem(KEY); location.href = "../";
+    });
+    if (sessionStorage.getItem(KEY)) unlock();
+  </script>
+</body>
+</html>
