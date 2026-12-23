@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>고등부 수련회 안내</title>
+  <meta name="description" content="한울교회 고등부 수련회 안내와 참가 신청">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" id="brand">고등부 수련회</a>
+      <nav class="nav" aria-label="섹션 바로가기">
+        <a href="#info">안내</a>
+        <a href="#schedule">일정</a>
+        <a href="#word">말씀</a>
+        <a href="#place">장소</a>
+        <a href="#notice">알림</a>
+        <a href="#prayer">기도</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app"><p class="muted" style="padding:40px 0">불러오는 중…</p></main>
+
+  <div class="cta-bar"><a class="btn primary block" href="register/">수련회 참가 신청하기</a></div>
+
+  <script type="module">
+    import { loadCamp, esc, pending, telLink, copyText, daysUntil } from "./assets/common.js";
+
+    // 관리자로 들어온 탭에서만 "수정" 버튼을 보여준다
+    const isAdmin = !!sessionStorage.getItem("admin-pw");
+    const edit = (key, label = "수정") => (isAdmin ? ` <a class="edit" href="admin/#${key}">${label}</a>` : "");
+
+    render(await loadCamp(".", { onUpdate: render }).catch((e) => {
+      document.getElementById("app").innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      throw e;
+    }));
+
+    function render(camp) {
+    const { meta, venue, fee, contacts, packing, schedule, verses, meals, notices, prayers } = camp;
+    document.title = `${meta.label} 안내`;
+    document.getElementById("brand").textContent = meta.label;
+
+    const d = daysUntil(meta.start);
+    const dday = d > 0 ? `D-${d}` : d === 0 ? "D-DAY" : "";
+
+    document.getElementById("app").innerHTML = `
+      <div class="hero">
+        <span class="eyebrow">${esc(meta.label)}${dday ? ` · ${dday}` : ""}</span>${edit("meta")}
+        <h1>${pending(meta.theme)}</h1>
+        <p class="subtitle">${pending(meta.subtitle)}</p>
+        <blockquote class="verse">${esc(meta.verse)}${meta.verseRef ? `<cite>${esc(meta.verseRef)}</cite>` : ""}</blockquote>
+        ${meta.message ? `<p class="subtitle pre" style="margin:14px 0 0">${esc(meta.message)}</p>` : ""}
+        <div class="chips">
+          <span class="chip">📅 ${esc(meta.datesLabel)}</span>
+          <span class="chip">📍 ${esc(venue.name)}</span>
+        </div>
+      </div>
+
+      <section id="info">
+        <h2>한눈에 보기${edit("fee", "회비 수정")}</h2>
+        <div class="card">
+          <dl class="kv">
+            <dt>일시</dt><dd>${esc(meta.datesLabel)}</dd>
+            <dt>장소</dt><dd>${esc(venue.detail)}<div class="muted">${esc(venue.address)}</div></dd>
+            <dt>회비</dt><dd>${pending(fee.amount)}</dd>
+          </dl>
+          <div class="account">
+            <div>
+              <div class="muted">${esc(fee.bank)} · 예금주 ${esc(fee.holder)}</div>
+              <strong>${esc(fee.account)}</strong>
+            </div>
+            <button class="btn" id="copy-account" type="button">계좌 복사</button>
+          </div>
+          <p class="muted" style="margin:10px 0 0">★ ${esc(fee.memo)}</p>
+          <p class="muted" style="margin:6px 0 0">${esc(fee.policy)}</p>
+        </div>
+        <div class="grid two" style="margin-top:12px">
+          <div class="card">
+            <h3 style="margin:0 0 10px;font-size:16px">준비물${edit("packing")}</h3>
+            <div class="tags">${packing.map((p) => `<span class="tag">${esc(p)}</span>`).join("")}</div>
+            ${camp.packingNote ? `<p class="pre" style="margin:12px 0 0;font-size:14px">${esc(camp.packingNote)}${edit("packingNote")}</p>` : ""}
+          </div>
+          <div class="card">
+            <h3 style="margin:0 0 10px;font-size:16px">문의${edit("contacts")}</h3>
+            <ul class="contacts">
+              ${contacts.map((c) => `
+                <li><span><span class="muted">${esc(c.role)}</span> ${esc(c.name)}</span>
+                <a class="btn" href="${telLink(c.phone)}">${esc(c.phone)}</a></li>`).join("")}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="schedule">
+        <h2>일정${edit("schedule")}</h2>
+        ${camp.scheduleNote ? `<p class="lead">${esc(camp.scheduleNote)}</p>` : ""}
+        <div class="tabs" role="tablist">
+          ${schedule.map((day, i) => `<button class="tab" role="tab" data-day="${i}" aria-selected="${i === 0}">${esc(day.label)}</button>`).join("")}
+        </div>
+        <div class="card"><ol class="timeline" id="timeline"></ol></div>
+      </section>
+
+      <section id="word">
+        <h2>말씀과 암송${edit("verses")}</h2>
+        <div class="card">
+          ${verses.map((v) => `
+            <div class="verse-item">
+              <div class="svc">${esc(v.service)}</div>
+              <div class="ttl">${pending(v.title)}</div>
+              ${v.ref ? `<div class="muted">${esc(v.ref)}</div>` : ""}
+              ${v.message ? `<div class="pre">${esc(v.message)}</div>` : ""}
+            </div>`).join("")}
+        </div>
+        <h3 style="font-size:16px;margin:20px 0 8px">식사 암송 구절${edit("meals")}</h3>
+        <p class="lead">식사 전에 함께 암송해요.</p>
+        <div class="card">
+          ${meals.map((m) => `
+            <div class="verse-item">
+              <div class="svc">${esc(m.meal)}</div>
+              <div class="ttl">${pending(m.ref)}</div>
+              ${m.text ? `<div class="muted pre">${esc(m.text)}</div>` : ""}
+            </div>`).join("")}
+        </div>
+      </section>
+
+      <section id="place">
+        <h2>장소${edit("venue")}</h2>
+        <div class="card">
+          <img class="map" src="${esc(venue.map)}" alt="${esc(venue.name)} 안내도" loading="lazy">
+          <dl class="kv">
+            <dt>장소</dt><dd>${esc(venue.detail)}</dd>
+            <dt>주소</dt><dd>${pending(venue.address)}</dd>
+            <dt>이동</dt><dd>${esc(venue.transport)}</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section id="notice">
+        <h2>알려 드립니다${edit("notices")}</h2>
+        <div class="card">
+          ${notices.map((n, i) => `<details ${i === 0 ? "open" : ""}><summary>${esc(n.title)}</summary><p>${esc(n.body)}</p></details>`).join("")}
+        </div>
+      </section>
+
+      <section id="prayer">
+        <h2>함께 기도해 주세요${edit("prayers")}</h2>
+        <div class="card">
+          ${prayers.map((p) => `<div class="prayer"><b>${esc(p.who)}</b>${esc(p.text)}</div>`).join("")}
+        </div>
+      </section>
+
+      <p class="footer">한울교회 고등부 · <a href="teacher/">교사용</a> · <a href="admin/">페이지 수정</a></p>
+    `;
+
+    const renderDay = (i) => {
+      document.getElementById("timeline").innerHTML = schedule[i].items
+        .map((it) => `<li><time>${esc(it.time)}</time><span>${esc(it.title)}</span></li>`).join("");
+      document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t.dataset.day == i));
+    };
+    document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => renderDay(+t.dataset.day)));
+    // 행사 기간 중에는 오늘 날짜 탭을 먼저 보여줌
+    const todayIdx = schedule.findIndex((s) => daysUntil(s.date) === 0);
+    renderDay(todayIdx >= 0 ? todayIdx : 0);
+
+    document.getElementById("copy-account").addEventListener("click", (e) =>
+      copyText(`${fee.bank} ${fee.account}`, e.currentTarget));
+    }
+  </script>
+</body>
+</html>
