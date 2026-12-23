@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>예배 담당과 콘티</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 교사용</a>
+    <nav class="nav"><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">예배 준비</span><h1>예배 담당과 콘티</h1>
+      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 고쳐요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+
+    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const app = document.getElementById("app");
+    const THEME = "주제 찬양";
+    let pw, data, dirty = false, place, picking = "", group = "선생님";
+    addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+
+    const isYoutube = (u) => /^https:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be)\//.test(u);
+    const search = (s) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.title} 찬양`)}`;
+    const current = () => data.services.find((s) => s.label === place);
+    const songsOf = (type) => data.songs.filter((s) => s.place === place && s.type === type);
+    const typesHere = () => (place === THEME ? ["찬양"] : data.types);
+
+    // "나의 영혼이 잠잠히 A https://youtu.be/…" 한 줄을 곡, 키, 주소로 나눈다
+    function parseSong(line) {
+      const link = line.match(/https?:\/\/\S+/)?.[0] || "";
+      const rest = line.replace(link, "").replace(/^\s*(\d+[.)]|[-•*])\s*/, "").trim();
+      const key = rest.match(/\s([A-G][#b♭]?m?)$/)?.[1] || "";
+      return { title: (key ? rest.slice(0, -key.length) : rest).trim(), key, link: isYoutube(link) ? link : "", note: "" };
+    }
+
+    // 교역자 답 가운데 아직 여기에 없는 것만 고른다. 이미 적은 칸은 덮지 않는다.
+    function fromPastor() {
+      const a = data.pastor;
+      const cells = [], songs = [];
+      for (const s of data.services) {
+        for (const [role, v] of [["말씀", a.services?.[s.key]?.preacher], ["기도", a.leaders?.[s.key]?.pray], ["찬양리더", a.leaders?.[s.key]?.lead]])
+          if (v && !data.assign[s.key][role]) cells.push([s.key, role, v]);
+      }
+      const add = (at, type, text) => String(text || "").split("\n").map(parseSong).filter((x) => x.title)
+        .forEach((x) => { if (![...data.songs, ...songs].some((y) => y.place === at && y.type === type && y.title === x.title)) songs.push({ place: at, type, ...x }); });
+      add(THEME, "찬양", a.song?.song ? `${a.song.song.replace(/\n/g, " ")} ${a.song.link || ""}` : "");
+      for (const s of data.services) {
+        add(s.label, "찬양", a.songs?.[s.key]?.list);
+        add(s.label, "기도회", a.prayerSongs?.[s.key]?.list);
+      }
+      return { cells, songs };
+    }
+
+    /* ---------- 담당 고르기: 그 예배 시간에 오는 사람을 먼저 보여 준다 ---------- */
+    const split = (v) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+    const GROUPS = { 선생님: (p) => p.kind !== "학생", 학생: (p) => p.kind === "학생" };
+    const find = (n) => data.people.find((p) => p.label === n) || data.people.find((p) => p.name === n);
+    const rolesOf = (s, p) => data.roles.filter((r) => split(data.assign[s.key][r]).some((n) => find(n) === p));
+
+    function dutyNote(s, role) {
+      const names = split(data.assign[s.key][role]).filter((n) => n !== "×");
+      const off = names.filter((n) => find(n)?.slots[s.slot] === "×");
+      const unknown = names.filter((n) => find(n)?.slots[s.slot] === "");
+      return `${off.length ? `<div class="error">이 시간에 오지 않아요: ${off.map(esc).join(", ")}</div>` : ""}${unknown.length ? `<div class="muted">참석 여부 미정: ${unknown.map(esc).join(", ")}</div>` : ""}`;
+    }
+
+    function picker(s, role) {
+      const chosen = split(data.assign[s.key][role]);
+      const list = data.people.filter(GROUPS[group]);
+      const part = (title, mark) => {
+        const rows = list.filter((p) => p.slots[s.slot] === mark);
+        return rows.length ? `<p class="muted">${title} ${rows.length}명</p><div class="tags">${rows.map((p) => {
+          const others = rolesOf(s, p).filter((r) => r !== role);
+          const on = chosen.some((n) => find(n) === p);
+          return `<button type="button" class="tag person" data-pick="${esc(p.label)}" aria-pressed="${on}">${esc(p.label)}${p.kind === "교역자" || others.length ? ` <small>${esc([p.kind === "교역자" ? "교역자" : "", ...others].filter(Boolean).join(", "))}</small>` : ""}</button>`;
+        }).join("")}</div>` : "";
+      };
+      return `<div class="picker"><div class="tabs">${Object.keys(GROUPS).map((g) => `<button class="tab" type="button" data-group="${g}" aria-selected="${g === group}">${g} ${data.people.filter(GROUPS[g]).length}</button>`).join("")}</div>
+        ${part("참석", "●")}${part("아직 모름", "")}${part("불참", "×")}${list.length ? "" : `<p class="muted">아직 명단이 없어요.</p>`}</div>`;
+    }
+
+    function headcount(s) {
+      const n = (g, mark) => data.people.filter((p) => GROUPS[g](p) && p.slots[s.slot] === mark).length;
+      return `${data.slots[s.slot]} 참석: 선생님 ${n("선생님", "●")}명, 학생 ${n("학생", "●")}명${n("선생님", "") ? ` (선생님 ${n("선생님", "")}명은 아직 모름)` : ""}`;
+    }
+
+    const listen = (s) => `<a class="btn" href="${esc(isYoutube(s.link) ? s.link : search(s))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.title)} ${isYoutube(s.link) ? "유튜브로 듣기" : "유튜브에서 찾기"}">${isYoutube(s.link) ? "▶ 듣기" : "찾기"}</a>`;
+
+    function songHtml(s, i, list) {
+      const at = data.songs.indexOf(s);
+      const head = `<div class="song-head"><span class="muted">${i + 1}</span><div class="song-title"><b>${esc(s.title || "새 찬양")}</b>${s.key ? ` <span class="badge">${esc(s.key)}</span>` : ""}${s.note ? `<div class="muted pre">${esc(s.note)}</div>` : ""}</div>${s.title ? listen(s) : ""}</div>`;
+      if (!data.canEdit) return `<div class="song">${head}</div>`;
+      const field = (k, label, more = "") => `<input class="input" data-song="${at}" data-key="${k}" value="${esc(s[k])}" placeholder="${label}" aria-label="${label}" ${more}>`;
+      return `<div class="song">${head}<details ${s.title ? "" : "open"}><summary>고치기</summary>
+        <div class="song-edit">${field("title", "곡 제목", 'maxlength="100"')}${field("key", "키 (예: A)", 'maxlength="20"')}
+          ${field("link", "유튜브 주소 붙여 넣기", 'inputmode="url" maxlength="300"')}${field("note", "메모 (예: 후렴 2번)", 'maxlength="200"')}</div>
+        <div class="song-move"><button class="btn" type="button" data-up="${at}" ${i ? "" : "disabled"}>위로</button>
+          <button class="btn" type="button" data-down="${at}" ${i < list.length - 1 ? "" : "disabled"}>아래로</button>
+          <button class="btn" type="button" data-del="${at}">빼기</button></div></details></div>`;
+    }
+
+    function draw() {
+      const s = current();
+      const ready = data.canEdit ? fromPastor() : { cells: [], songs: [] };
+      const count = ready.cells.length + ready.songs.length;
+      app.innerHTML = `
+        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">예배 준비</span><h1 style="font-size:26px">예배 담당과 콘티</h1>
+          <p class="muted" style="margin:0">${data.canEdit ? "명단에서 고르거나 직접 적어요. 여러 명은 쉼표로 이어요. 저장하면 시트의 개요와 찬양콘티 탭에도 들어가요." : "담당과 콘티는 관리자나 시트에서 고칠 수 있어요."}</p></div>
+        ${count ? `<div class="notice-box" style="margin-bottom:16px">교역자 답에서 가져올 것이 ${count}개 있어요. (담당 ${ready.cells.length}, 찬양 ${ready.songs.length})<br><button class="btn" type="button" id="import" style="margin-top:8px">빈칸에 가져오기</button></div>` : ""}
+        <div class="tabs">${data.places.map((p) => `<button class="tab" type="button" data-place="${esc(p)}" aria-selected="${p === place}">${esc(p)}</button>`).join("")}</div>
+        ${s ? `<section style="margin-top:20px"><h2>담당</h2><p class="lead">${esc(headcount(s))}</p><div class="card duty">${data.roles.map((r) => `<div class="duty-row"><label for="duty-${esc(r)}">${esc(r)}</label>
+          ${data.canEdit ? `<input class="input" id="duty-${esc(r)}" data-role="${esc(r)}" maxlength="200" autocomplete="off" value="${esc(data.assign[s.key][r])}"><button class="btn" type="button" data-open="${esc(r)}" aria-expanded="${picking === r}">${picking === r ? "닫기" : "고르기"}</button>` : `<span>${data.assign[s.key][r] ? esc(data.assign[s.key][r]) : `<span class="muted">미정</span>`}</span>`}<div class="duty-more" data-note="${esc(r)}">${dutyNote(s, r)}</div>${data.canEdit && picking === r ? picker(s, r) : ""}</div>`).join("")}</div></section>` : ""}
+        <section style="margin-top:28px"><h2>찬양 콘티</h2>
+          ${typesHere().filter((t) => data.canEdit || songsOf(t).length).map((t) => `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 4px;font-size:16px">${place === THEME ? THEME : t === "셀브" ? "셀브(셀러브레이션)" : esc(t)}</h3>
+            ${songsOf(t).map(songHtml).join("") || `<p class="muted" style="margin:8px 0">아직 없어요.</p>`}
+            ${data.canEdit ? `<button class="btn" type="button" data-add="${esc(t)}" style="margin-top:8px">+ 찬양 추가</button>` : ""}</div>`).join("") || `<div class="card muted">아직 정한 찬양이 없어요.</div>`}</section>
+        ${data.canEdit ? `<div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${dirty ? "아직 저장하지 않았어요" : ""}</span><button class="btn primary" id="save" type="button" ${dirty ? "" : "disabled"}>저장</button></div></div>` : ""}`;
+    }
+
+    function touch() {
+      dirty = true;
+      document.getElementById("save").disabled = false;
+      document.getElementById("note").textContent = "아직 저장하지 않았어요";
+    }
+
+    function swap(at, step) {
+      const s = data.songs[at];
+      const list = songsOf(s.type);
+      const other = data.songs.indexOf(list[list.indexOf(s) + step]);
+      [data.songs[at], data.songs[other]] = [data.songs[other], s];
+      dirty = true; draw();
+    }
+
+    app.addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t || !data) return;
+      const d = t.dataset;
+      if (d.place) { place = d.place; picking = ""; draw(); }
+      else if (d.open) { picking = picking === d.open ? "" : d.open; draw(); }
+      else if (d.group) { group = d.group; draw(); }
+      else if (d.pick) {
+        const duty = data.assign[current().key];
+        const p = find(d.pick);
+        const names = split(duty[picking]).filter((n) => n !== "×");
+        duty[picking] = (names.some((n) => find(n) === p) ? names.filter((n) => find(n) !== p) : [...names, p.label]).join(", ");
+        dirty = true; draw();
+      }
+      else if (d.add) { data.songs.push({ place, type: d.add, title: "", key: "", link: "", note: "" }); dirty = true; draw(); app.querySelector(`[data-song="${data.songs.length - 1}"]`).focus(); }
+      else if (d.up) swap(+d.up, -1);
+      else if (d.down) swap(+d.down, 1);
+      else if (d.del) { data.songs.splice(+d.del, 1); dirty = true; draw(); }
+      else if (t.id === "import") {
+        const got = fromPastor();
+        got.cells.forEach(([k, role, v]) => { data.assign[k][role] = v; });
+        data.songs.push(...got.songs);
+        dirty = true; draw();
+      } else if (t.id === "save") {
+        const note = document.getElementById("note");
+        t.disabled = true; app.inert = true; note.textContent = "저장하는 중…";
+        try {
+          const songs = data.songs.filter((s) => s.title.trim() || s.link || s.note);
+          const r = await callServer(endpoint, { action: "worshipSave", password: pw, assign: data.assign, songs, version: data.version });
+          Object.assign(data, { assign: r.assign, songs: r.songs, version: r.version }); dirty = false; draw();
+          document.getElementById("note").textContent = "저장했어요";
+        } catch (err) { note.textContent = err.message; t.disabled = false; }
+        app.inert = false;
+      }
+    });
+
+    app.addEventListener("input", (e) => {
+      const d = e.target.dataset;
+      if (d.role) { data.assign[current().key][d.role] = e.target.value; app.querySelector(`[data-note="${d.role}"]`).innerHTML = dutyNote(current(), d.role); touch(); }
+      else if (d.song) { data.songs[+d.song][d.key] = d.key === "link" ? e.target.value.trim() : e.target.value; touch(); }
+    });
+
+    async function unlock(password) {
+      const error = document.getElementById("error");
+      if (!endpoint) { error.textContent = "구글 시트를 연결한 뒤에 쓸 수 있어요."; return; }
+      const btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "확인 중…";
+      try {
+        data = await callServer(endpoint, { action: "worship", password });
+        pw = password; place = data.services[0].label;
+        sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
+        document.getElementById("logout").hidden = false;
+        draw();
+      } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+    document.getElementById("logout").addEventListener("click", (e) => {
+      e.preventDefault();
+      if (dirty && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return;
+      dirty = false; sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload();
+    });
+    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem("teacher-pw");
+    if (saved) unlock(saved);
+  </script>
+</body>
+</html>
