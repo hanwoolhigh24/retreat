@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>수련회 준비 질문</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><span class="brand" id="brand">고등부 수련회</span><span class="muted" id="progress"></span></div></header>
+  <main id="app"><p class="muted" style="padding:40px 0">불러오는 중…</p></main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+    import { answered } from "../assets/questions.js";
+
+    const app = document.getElementById("app");
+    const DRAFT = "pastor-draft";
+    const key = location.hash.slice(1);
+    const [camp, quiz] = await Promise.all(["camp", "pastor-questions"].map((n) => fetch(`../data/${n}.json`, { cache: "no-cache" }).then((r) => r.json())));
+    const { endpoint } = camp.register;
+    const questions = quiz.groups.flatMap((g) => g.questions);
+    document.getElementById("brand").textContent = camp.meta.label;
+
+    const fmt = (d) => { const x = new Date(d + "T00:00:00"); return `${x.getMonth() + 1}월 ${x.getDate()}일(${"일월화수목금토"[x.getDay()]})`; };
+
+    let server = { answers: {}, version: "" };
+    let answers = {};
+    try {
+      if (endpoint) server = await callServer(endpoint, { action: "pastor", key });
+      // 저장하지 못한 답이 이 휴대폰에 남아 있으면 이어서 쓴다
+      const draft = JSON.parse(localStorage.getItem(DRAFT) || "null");
+      answers = draft && draft.version === server.version ? draft.answers : server.answers;
+      render();
+    } catch (e) {
+      app.innerHTML = `<p class="error" style="padding:40px 0">${esc(e.message)}</p>`;
+    }
+
+    function control(path, label, long) {
+      const id = path.join("-");
+      const value = path.reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), answers) ?? "";
+      const box = long
+        ? `<textarea class="input" id="${id}" rows="3" data-path="${path.join(".")}">${esc(value)}</textarea>`
+        : `<input class="input" id="${id}" data-path="${path.join(".")}" value="${esc(value)}" autocomplete="off">`;
+      return `<div class="field"><label for="${id}">${esc(label)}</label>${box}</div>`;
+    }
+
+    function body(q) {
+      if (q.type === "fields") return q.fields.map((f) => control([q.id, f.key], f.label, f.long)).join("");
+      if (q.type === "table") return q.rows.map((r) => `<fieldset class="q-row"><legend>${esc(r.label)}</legend>
+        ${q.cols.map((c) => control([q.id, r.key, c.key], c.label, c.long)).join("")}</fieldset>`).join("");
+      if (q.type === "choice") return `<div class="q-choice">${q.options.map((o) => `<label class="check">
+        <input type="radio" name="${q.id}" value="${esc(o)}" data-path="${q.id}.choice" ${answers[q.id]?.choice === o ? "checked" : ""}>${esc(o)}</label>`).join("")}</div>
+        ${control([q.id, "more"], q.more, true)}`;
+      return `<textarea class="input" rows="4" aria-labelledby="${q.id}-label" data-path="${q.id}">${esc(answers[q.id] ?? "")}</textarea>`;
+    }
+
+    function render() {
+      let n = 0;
+      app.innerHTML = `
+        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">${esc(quiz.to)}께</span>
+          <h1 style="font-size:26px">수련회 준비 질문</h1>
+          <p class="muted" style="margin:0">아는 것부터 적고 저장해 주세요. 나중에 이 링크로 다시 들어와 이어서 쓰거나 고칠 수 있어요. 정하지 못한 것은 정할 날짜만 적어 주셔도 돼요.</p></div>
+        ${endpoint ? "" : `<div class="notice-box">미리보기예요. 답을 적어 볼 수는 있지만 저장되지 않아요.</div>`}
+        ${quiz.groups.map((g, i) => `<details class="card group editor" data-group="${i}" ${i === 0 ? "open" : ""}>
+          <summary><span>${esc(g.title)}<span class="muted q-sub">${fmt(g.due)}까지 · <span data-count></span></span></span></summary>
+          <div class="body"><p class="muted" style="margin:0 0 16px">${esc(g.lead)}</p>
+          ${g.questions.map((q) => `<div class="q"><h3 id="${q.id}-label">${++n}. ${esc(q.label)}</h3>
+            ${q.hint ? `<p class="muted">${esc(q.hint)}</p>` : ""}
+            ${q.public ? `<p><span class="badge doing">저장하면 안내 페이지에 바로 나와요</span></p>` : ""}${body(q)}</div>`).join("")}</div>
+        </details>`).join("")}
+        <div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status"></span><button class="btn primary" id="save" type="button">저장하기</button></div></div>`;
+
+      app.addEventListener("input", (e) => {
+        const path = e.target.dataset.path?.split(".");
+        if (!path) return;
+        const last = path.pop();
+        let at = answers;
+        for (const k of path) at = at[k] = at[k] && typeof at[k] === "object" ? at[k] : {};
+        at[last] = e.target.value;
+        try { localStorage.setItem(DRAFT, JSON.stringify({ version: server.version, answers })); } catch { /* 저장 공간이 없으면 저장 버튼으로만 남긴다 */ }
+        document.getElementById("note").textContent = "아직 저장하지 않았어요";
+        count();
+      });
+      document.getElementById("save").addEventListener("click", save);
+      count();
+    }
+
+    function count() {
+      document.querySelectorAll("[data-group]").forEach((el) => {
+        const qs = quiz.groups[el.dataset.group].questions;
+        el.querySelector("[data-count]").textContent = `${qs.filter((q) => answered(answers[q.id])).length} / ${qs.length} 답함`;
+      });
+      document.getElementById("progress").textContent = `${questions.filter((q) => answered(answers[q.id])).length} / ${questions.length}`;
+    }
+
+    async function save() {
+      const btn = document.getElementById("save");
+      const note = document.getElementById("note");
+      if (!endpoint) { note.textContent = "미리보기라서 저장되지 않아요"; return; }
+      btn.disabled = true; note.textContent = "저장하는 중…";
+      const sent = JSON.stringify(answers);
+      try {
+        const r = await callServer(endpoint, { action: "pastorSave", key, answers: JSON.parse(sent), version: server.version });
+        server = { answers: JSON.parse(sent), version: r.version };
+        if (JSON.stringify(answers) === sent) { localStorage.removeItem(DRAFT); note.textContent = "저장했어요. 감사합니다!"; }
+        else localStorage.setItem(DRAFT, JSON.stringify({ version: server.version, answers }));
+      } catch (e) {
+        note.textContent = e.message;
+      }
+      btn.disabled = false;
+    }
+  </script>
+</body>
+</html>
