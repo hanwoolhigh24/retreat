@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>교사용 운영 계획</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../" id="brand">고등부 수련회</a>
+      <nav class="nav" id="nav" hidden>
+        <a href="#briefing">브리핑</a>
+        <a href="#timeline">타임라인</a>
+        <a href="#pastor">말씀 방향</a>
+        <a href="../worship/">예배·콘티</a>
+        <a href="../rooms/">방 배정</a>
+        <a href="#roles">역할</a>
+        <a href="#supplies">물품</a>
+        <a href="#sound">음향</a>
+        <a href="#night">불침번</a>
+        <a href="#budget">예산·결산</a>
+        <a href="#more">더보기</a>
+        <a href="#" id="logout">잠금</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app">
+    <form class="lock" id="lock">
+      <span class="eyebrow">교사용</span>
+      <h1>운영 계획</h1>
+      <p class="muted">교사에게 공유된 비밀번호를 입력하세요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <p class="error" id="error"></p>
+      <button class="btn primary block" type="submit">열기</button>
+    </form>
+  </main>
+
+  <script type="module">
+    import { loadCamp, callServer, esc, daysUntil } from "../assets/common.js";
+    import { answersHtml } from "../assets/questions.js";
+
+    const quiz = await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json();
+
+    const camp = await loadCamp("..");
+    document.getElementById("brand").textContent = `${camp.meta.label} · 교사용`;
+    const KEY = "teacher-pw";
+
+    const { endpoint } = camp.register;
+
+    // 시트를 연결하기 전 미리보기에서만 쓴다
+    const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    async function decrypt(password) {
+      const box = await (await fetch("../data/teacher.enc.json", { cache: "no-cache" })).json();
+      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: fromB64(box.salt), iterations: box.iter, hash: "SHA-256" },
+        base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(box.iv) }, key, fromB64(box.data));
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+
+    const num = (n) => (n == null ? "–" : n.toLocaleString("ko-KR"));
+    const statusBadge = (s, due) => {
+      if (s === "done") return `<span class="badge done">완료</span>`;
+      if (daysUntil(due) < 0) return `<span class="badge late">지남</span>`;
+      if (s === "doing") return `<span class="badge doing">진행중</span>`;
+      return `<span class="badge">예정</span>`;
+    };
+    const fmt = (d) => { const x = new Date(d + "T00:00:00"); return `${x.getMonth() + 1}/${x.getDate()}(${"일월화수목금토"[x.getDay()]})`; };
+
+    function render(t) {
+      const d = daysUntil(camp.meta.start);
+      document.getElementById("nav").hidden = false;
+      document.getElementById("app").innerHTML = `
+        <div class="hero" style="padding-bottom:8px">
+          <span class="eyebrow">교사용 운영 계획 · ${esc(t.updated)} 기준</span>
+          <h1 style="font-size:26px">${esc(camp.meta.label)}</h1>
+          <div class="dday">${d > 0 ? `D-${d}` : d === 0 ? "D-DAY" : "종료"}</div>
+          <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}</p>
+        </div>
+
+        ${t.warnings.length ? `<div class="notice-box">${t.warnings.map(esc).join("<br>")}</div>` : ""}
+
+        ${t.counts ? `<section id="counts">
+          <h2>신청과 참석 현황</h2>
+          <div class="card">
+            <div class="dday">학생 ${t.counts.total}명</div>
+            <p class="muted" style="margin:0 0 10px">${[...t.counts.grades, ...t.counts.genders].map((x) => `${esc(x.label)} ${x.n}`).join(" · ")} · 교회 출발 버스 ${t.counts.bus}</p>
+            <table><thead><tr><th>시간</th><th>학생</th><th>선생님</th><th>합계</th></tr></thead><tbody>${t.counts.slots.map((x) => `<tr><td>${esc(x.label)}</td><td>${x.n}</td><td>${x.staff}${x.unknown ? ` <span class="muted">(미정 ${x.unknown})</span>` : ""}</td><td><b>${x.n + x.staff}</b></td></tr>`).join("")}</tbody></table>
+            <p class="muted" style="margin:10px 0 0">선생님 ${t.counts.staff.total}명 가운데 ${t.counts.staff.answered}명이 참석 여부를 적었어요. 담당 교역자도 선생님 수에 들어 있어요.</p>
+          </div>
+        </section>` : ""}
+
+        <section id="briefing">
+          <h2>브리핑</h2>
+          <div class="grid two">
+            ${t.briefing.map((b) => `<div class="card"><h3 style="margin:0 0 8px;font-size:16px">${esc(b.title)}</h3>
+              <ul style="margin:0;padding-left:18px">${b.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
+          </div>
+        </section>
+
+        <section id="timeline">
+          <h2>준비 타임라인</h2>
+          <div class="card table-wrap"><table>
+            <thead><tr><th>마감</th><th>할 일</th><th>담당</th><th>상태</th></tr></thead>
+            <tbody>${t.timeline.map((x) => `<tr><td style="white-space:nowrap">${fmt(x.due)}<div class="muted">${(() => { const g = daysUntil(camp.meta.start) - daysUntil(x.due); return g > 0 ? `D-${g}` : "D-DAY"; })()}</div></td>
+              <td>${esc(x.title)}</td><td>${esc(x.owner)}</td><td>${statusBadge(x.status, x.due)}</td></tr>`).join("")}</tbody>
+          </table></div>
+        </section>
+
+        <section id="pastor">
+          <h2>말씀 방향</h2>
+          <p class="lead">담당 교역자가 알려 주신 내용이에요.</p>
+          <div class="card">${answersHtml(quiz, t.pastor || {}) || `<span class="muted">아직 답을 받지 않았어요.</span>`}</div>
+        </section>
+
+        <section id="find">
+          <h2>내 할 일 찾기</h2>
+          <input class="input" id="name-filter" type="search" placeholder="이름을 적으면 맡은 일만 보여요" autocomplete="off">
+          ${t.sheetUrl ? `<p class="muted" style="margin:8px 0 0">역할, 물품, 음향, 불침번은 <a href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트</a>에서 고쳐요. 고친 뒤 이 페이지를 새로 열면 반영돼요.</p>` : ""}
+        </section>
+        <div id="from-sheet"></div>
+
+        <section id="budget"></section>
+
+        <section id="more">
+          <h2>준비 중인 섹션</h2>
+          <div class="card">${t.sections.map((s) => `<div class="prayer"><b>${esc(s.title)}</b><span class="muted">${esc(s.status)}</span></div>`).join("")}</div>
+        </section>
+      `;
+      const filter = document.getElementById("name-filter");
+      filter.addEventListener("input", () => renderSheet(t.tabs, filter.value.trim()));
+      renderSheet(t.tabs, "");
+      renderBudget(t.budget, null);
+    }
+
+    /* ---------- 예산은 이 페이지에서, 결산은 회계 장부에서 온다 ---------- */
+    const plain = (s) => String(s).replace(/\s/g, "");
+    const total = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
+
+    // 예산 항목 이름으로 장부 분류를 찾는다. "장소 임대료 + 숙박비"처럼 +로 이으면 둘을 더한다.
+    function pair(budget, actual) {
+      if (!actual) return budget.map((r) => ({ ...r, actual: null }));
+      const left = new Map(actual.map((r) => [plain(r.name), r]));
+      const rows = budget.map((r) => {
+        const found = [r.item, ...String(r.item).split("+")].map(plain).filter((n) => left.has(n));
+        const hit = found.map((n) => { const x = left.get(n); left.delete(n); return x; }).filter(Boolean);
+        return { ...r, actual: hit.length ? total(hit, "amount") : null };
+      });
+      // 예산에 없는 분류에 금액이 있으면 아래에 더해 합계가 장부와 같게 한다
+      return [...rows, ...[...left.values()].filter((r) => r.amount).map((r) => ({ item: r.name, amount: null, lastYear: null, actual: r.amount }))];
+    }
+
+    function renderBudget(budget, ledger) {
+      const data = ledger?.data;
+      const income = pair(budget.income, data?.income);
+      const expense = pair(budget.expense, data?.expense);
+      const inSum = data ? total(data.income, "amount") : null;
+      const outSum = data ? total(data.expense, "amount") : null;
+      const status = !ledger ? "" : ledger.error ? `결산을 불러오지 못했어요. ${ledger.error}`
+        : !ledger.connected ? "아직 회계 장부를 연결하지 않아 결산은 비어 있어요."
+        : !data ? "회계 장부에 연결하지 못했어요. 장부가 켜져 있는지 확인해 주세요."
+        : ledger.fresh ? `결산은 회계 장부의 숫자예요. ${data.readAt.slice(5, 16)} 기준`
+        : `회계 장부에 연결하지 못해 ${data.readAt.slice(5, 16)}에 받은 숫자를 보여 드려요.`;
+
+      const gap = (b, a, isIncome) => {
+        if (b == null || a == null) return `<td>–</td>`;
+        const g = isIncome ? a - b : b - a;
+        return `<td class="${!isIncome && g < 0 ? "over" : ""}">${num(g)}</td>`;
+      };
+      const block = (title, rows, isIncome) => `
+        <div class="card"><h3>${title}</h3>
+          <table class="money"><thead><tr><th>항목</th><th>예산</th><th>결산</th><th>${isIncome ? "차이" : "남은 예산"}</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.item)}${r.lastYear ? `<div class="muted">전년 ${num(r.lastYear)}</div>` : ""}</td>
+            <td>${num(r.amount)}</td><td>${num(r.actual)}</td>${gap(r.amount, r.actual, isIncome)}</tr>`).join("")}</tbody>
+          <tfoot><tr><th>합계<div class="muted">전년 ${num(total(rows, "lastYear"))}</div></th><th>${num(total(rows, "amount") || null)}</th>
+            <th>${num(isIncome ? inSum : outSum)}</th><th></th></tr></tfoot></table>
+        </div>`;
+
+      document.getElementById("budget").innerHTML = `
+        <h2>예산과 결산</h2>
+        <p class="lead">${esc(status)}</p>
+        <dl class="money-sum">
+          <div><dt>수입</dt><dd>${num(inSum)}</dd></div>
+          <div><dt>지출</dt><dd>${num(outSum)}</dd></div>
+          <div><dt>잔액</dt><dd>${num(data ? inSum - outSum : null)}</dd></div>
+        </dl>
+        ${block("수입", income, true)}
+        ${block("지출", expense, false)}
+        <p class="muted">단위: 원. ${esc(budget.note)}</p>`;
+    }
+
+    // 화면을 켜 둔 동안 1분마다 결산 숫자만 새로 받는다
+    let timer;
+    function watchLedger(budget, pw) {
+      if (!endpoint) return renderBudget(budget, { connected: false });
+      let shown = null;
+      const tick = async () => {
+        clearTimeout(timer);
+        if (document.hidden) return;
+        try {
+          shown = await callServer(endpoint, { action: "ledger", password: pw });
+        } catch (e) {
+          shown = shown?.data ? { ...shown, fresh: false } : { error: e.message };
+        }
+        renderBudget(budget, shown);
+        if (shown.connected !== false) timer = setTimeout(tick, 60000);
+      };
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && shown?.connected !== false) tick(); });
+      tick();
+    }
+
+    const sheetBadge = (s) => {
+      if (!s) return "";
+      const cls = /안됨|미확인/.test(s) ? "late" : /완료|도착/.test(s) ? "done" : /진행|예정/.test(s) ? "doing" : "";
+      return `<span class="badge ${cls}">${esc(s)}</span>`;
+    };
+    const small = (v) => (v ? `<div class="muted">${esc(v)}</div>` : "");
+    const join = (...v) => v.filter(Boolean).join(" · ");
+    const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    const groupBy = (rows, key) => rows.reduce((m, r) => m.set(r[key], [...(m.get(r[key]) || []), r]), new Map());
+
+    // 시트에서 온 내용. 이름을 적으면 그 이름이 들어간 줄만 남긴다.
+    function renderSheet(tabs, name) {
+      const mine = (rows) => rows.filter((r) => !name || `${r.owner || ""} ${r.helpers || ""}`.includes(name));
+      const section = (id, title, rows, body) => (name && !rows.length ? "" : `
+        <section id="${id}"><h2>${title} <span class="muted">${rows.length}</span></h2>
+        ${rows.length ? body(rows) : `<div class="card muted">아직 내용이 없어요.</div>`}</section>`);
+      const cards = (key, heads, row) => (rows) => [...groupBy(rows, key)].map(([g, list]) => `
+        <details class="card group" ${name || key === "team" ? "open" : ""}><summary>${esc(g || "기타")} ${list.length}</summary>${table(heads, list.map(row))}</details>`).join("");
+
+      const html = [
+        section("worship", "예배 담당", mine(tabs.worship), (rows) => `<p class="lead"><a href="../worship/">찬양 콘티까지 보기</a></p><div class="grid two">${[...groupBy(rows, "service")].map(([g, list]) => `<div class="card"><h3 style="margin:0 0 6px;font-size:16px">${esc(g)}</h3>
+          ${list.map((r) => `<div class="duty-row"><b class="muted">${esc(r.role)}</b><span>${esc(r.owner)}</span></div>`).join("")}</div>`).join("")}</div>`),
+        section("roles", "조직과 역할", mine(tabs.roles), cards("team", ["할 일", "담당", "상태"], (r) =>
+          `<tr><td>${esc(r.detail)}${small(join(r.role, r.when))}</td><td>${esc(r.owner)}${small(r.helpers)}</td><td>${sheetBadge(r.status)}</td></tr>`)),
+        section("supplies", "준비물품", mine(tabs.supplies), cards("group", ["물품", "담당", "상태"], (r) =>
+          `<tr><td>${esc(r.item)}${r.count ? ` <b>${esc(r.count)}</b>` : ""}${small(join(r.source, r.program, r.box, r.place, r.note))}</td><td>${esc(r.owner)}</td><td>${sheetBadge(r.status)}${sheetBadge(r.check)}</td></tr>`)),
+        section("sound", "음향", mine(tabs.sound), (rows) => `<div class="card">${table(["장비", "담당", "이동"], rows.map((r) =>
+          `<tr><td>${esc(r.item)}${r.count ? ` <b>${esc(r.count)}</b>` : ""}${small(join(r.source, r.note))}</td><td>${esc(r.owner)}</td><td>${esc([r.now, r.place].filter(Boolean).join(" → "))}${small(r.move)}</td></tr>`))}</div>`),
+        section("night", "불침번", mine(tabs.night), (rows) => `<div class="card">${table(["날짜", "시간", "담당"], rows.map((r) =>
+          `<tr><td>${esc(r.date)}</td><td>${esc(r.time)}</td><td>${esc(r.owner)}</td></tr>`))}</div>`),
+      ].join("");
+      document.getElementById("from-sheet").innerHTML = html || `<p class="muted">"${esc(name)}" 이름으로 맡은 일이 없어요.</p>`;
+    }
+
+    const later = [
+      { title: "큐시트", status: "프로그램이 확정되면 시간, 담당, 장소, 준비물을 채워요" },
+      { title: "조편성", status: "신청이 마감되면 채워요" },
+    ];
+
+    async function load(pw) {
+      if (!endpoint) {
+        const t = await decrypt(pw).catch(() => { throw new Error("비밀번호가 맞지 않아요."); });
+        return { ...t, sections: later, warnings: ["시트를 연결하기 전 미리보기예요."], tabs: { worship: [], roles: t.roles, supplies: [], sound: [], night: [] } };
+      }
+      const r = await callServer(endpoint, { action: "teacher", password: pw });
+      const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
+      return { ...empty, ...r.content, pastor: r.pastor, sections: later, warnings: r.warnings, tabs: r.tabs, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+    }
+
+    async function unlock(pw) {
+      const data = await load(pw);
+      sessionStorage.setItem(KEY, pw);
+      render(data);
+      watchLedger(data.budget, pw);
+    }
+
+    document.getElementById("lock").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button");
+      btn.disabled = true; btn.textContent = "확인 중…";
+      try {
+        await unlock(document.getElementById("pw").value);
+      } catch (e2) {
+        document.getElementById("error").textContent = e2.message;
+        btn.disabled = false; btn.textContent = "열기";
+      }
+    });
+    document.getElementById("logout").addEventListener("click", (e) => {
+      e.preventDefault(); sessionStorage.removeItem(KEY); location.reload();
+    });
+
+    const saved = sessionStorage.getItem(KEY);
+    if (saved) {
+      document.getElementById("error").textContent = "불러오는 중…";
+      unlock(saved).catch((e) => { document.getElementById("error").textContent = e.message; });
+    }
+  </script>
+</body>
+</html>
