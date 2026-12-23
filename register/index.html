@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>수련회 참가 신청</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../" id="brand">고등부 수련회</a>
+      <nav class="nav"><a href="../">← 안내로 돌아가기</a></nav>
+    </div>
+  </header>
+
+  <main id="app"><p class="muted" style="padding:40px 0">불러오는 중…</p></main>
+
+  <script type="module">
+    import { loadCamp, callServer, esc, pending, copyText } from "../assets/common.js";
+
+    const camp = await loadCamp("..", { wait: true });
+    const { meta, venue, fee } = camp;
+    // 신청 열림 여부는 서버가 알려 준다. 확인하지 못하면 보내지 않게 한다.
+    const unknown = camp.register.endpoint && !camp.live;
+    const register = unknown
+      ? { ...camp.register, open: false, closedMessage: "신청 상태를 확인하지 못했어요. 잠시 후 페이지를 새로 고쳐 주세요." }
+      : camp.register;
+    document.title = `${meta.label} 참가 신청`;
+    document.getElementById("brand").textContent = meta.label;
+    const app = document.getElementById("app");
+
+    // "11일(목) 오전" → 날짜별로 묶어 오전, 오후, 저녁을 한 줄에 놓는다
+    const slotDays = [...register.slots.reduce((m, s) => {
+      const [day, time] = s.label.split(" ");
+      return m.set(day, [...(m.get(day) || []), { id: s.id, time }]);
+    }, new Map())];
+
+    app.innerHTML = `
+      <div class="hero" style="padding-bottom:8px">
+        <span class="eyebrow">참가 신청</span>
+        <h1 style="font-size:28px">${esc(meta.label)} 참가 신청</h1>
+        <dl class="kv" style="margin-top:12px">
+          <dt>일시</dt><dd>${esc(meta.datesLabel)}</dd>
+          <dt>장소</dt><dd>${esc(venue.name)}</dd>
+          <dt>회비</dt><dd>${pending(fee.amount)}</dd>
+        </dl>
+        <div class="account">
+          <div><div class="muted">${esc(fee.bank)} · 예금주 ${esc(fee.holder)}</div><strong>${esc(fee.account)}</strong></div>
+          <button class="btn" id="copy-account" type="button">계좌 복사</button>
+        </div>
+        <p class="muted" style="margin:10px 0 0">★ ${esc(fee.memo)}</p>
+      </div>
+
+      ${register.open ? "" : `<div class="notice-box" style="margin-top:16px">${esc(register.closedMessage)}</div>`}
+
+      <section>
+        <form class="card" id="form" novalidate>
+          <div class="field">
+            <label for="name">이름<span class="req">*</span></label>
+            <input class="input" id="name" name="name" autocomplete="name" required>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="grade">학년<span class="req">*</span></label>
+              <select class="input" id="grade" name="grade" required>
+                <option value="">선택</option><option>고1</option><option>고2</option><option>고3</option>
+              </select>
+            </div>
+            <div class="field">
+              <span class="label">성별<span class="req">*</span></span>
+              <div class="seg">
+                <label class="check"><input type="radio" name="gender" value="남" required>남</label>
+                <label class="check"><input type="radio" name="gender" value="여">여</label>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="phone">휴대폰 번호<span class="req">*</span></label>
+            <input class="input" id="phone" name="phone" type="tel" inputmode="numeric" placeholder="010-0000-0000" required>
+          </div>
+          <div class="field">
+            <label for="rrn">주민등록번호<span class="req">*</span></label>
+            <input class="input" id="rrn" name="rrn" type="text" inputmode="numeric" autocomplete="off"
+              maxlength="14" placeholder="000000-0000000" required>
+            <p class="muted" style="margin:6px 0 0">여행자 보험 가입에만 쓰고, 보험 가입이 끝나면 지워요.</p>
+          </div>
+
+          <div class="field">
+            <span class="label">참석 시간<span class="req">*</span></span>
+            <label class="check" style="margin-bottom:8px"><input type="checkbox" id="all-slots">전체 참석 (풀참)</label>
+            ${slotDays.map(([day, list]) => `
+              <div class="slot-day" role="group" aria-label="${esc(day)}"><span>${esc(day)}</span>
+                ${list.map((s) => `<label class="check"><input type="checkbox" name="slots" value="${esc(s.id)}">${esc(s.time)}</label>`).join("")}
+              </div>`).join("")}
+          </div>
+
+          <div class="field">
+            <span class="label">교회 출발 버스<span class="req">*</span></span>
+            <div class="seg">
+              <label class="check"><input type="radio" name="bus" value="탑승" required>버스 탑승</label>
+              <label class="check"><input type="radio" name="bus" value="개별 이동">개별 이동</label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="health">알러지 / 복용 약 (선택)</label>
+            <textarea class="input" id="health" name="health" rows="2" placeholder="음식 알러지 등 유의할 점을 알려주세요"></textarea>
+          </div>
+
+          <div class="field">
+            <label class="check"><input type="checkbox" name="agree" required>개인정보 수집과 이용에 동의합니다<span class="req">*</span></label>
+            <p class="muted" style="margin:6px 0 0">수집 항목: 이름, 학년, 성별, 휴대폰, 참석 시간, 건강 정보 · 목적: 수련회 운영과 연락 · 보관: 수련회 종료 후 정리</p>
+          </div>
+          <div class="field">
+            <label class="check"><input type="checkbox" name="agreeRrn" required>보험 가입을 위한 주민등록번호 수집과 이용에 동의합니다<span class="req">*</span></label>
+            <p class="muted" style="margin:6px 0 0">목적: 수련회 여행자 보험 가입 · 제공처: 보험사 · 보관: 보험 가입 후 즉시 삭제</p>
+          </div>
+
+          <div hidden><input name="website" tabindex="-1" autocomplete="off" aria-hidden="true"></div>
+          <p class="error" id="error" role="alert"></p>
+          <button class="btn primary block" type="submit" ${register.open ? "" : "disabled"}>신청서 제출</button>
+        </form>
+      </section>
+    `;
+
+    document.getElementById("copy-account").addEventListener("click", (e) => copyText(`${fee.bank} ${fee.account}`, e.currentTarget));
+
+    const form = document.getElementById("form");
+    // 다시 눌러도 같은 신청으로 처리되도록 페이지를 열 때 접수번호를 하나 만든다
+    const submissionId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const slotBoxes = [...form.querySelectorAll('input[name="slots"]')];
+    const all = document.getElementById("all-slots");
+    all.addEventListener("change", () => slotBoxes.forEach((b) => (b.checked = all.checked)));
+    slotBoxes.forEach((b) => b.addEventListener("change", () => (all.checked = slotBoxes.every((x) => x.checked))));
+
+    // 주민번호: 숫자만 받고 6자리 뒤에 하이픈 자동 입력
+    const rrn = document.getElementById("rrn");
+    rrn.addEventListener("input", () => {
+      const v = rrn.value.replace(/\D/g, "").slice(0, 13);
+      rrn.value = v.length > 6 ? `${v.slice(0, 6)}-${v.slice(6)}` : v;
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = document.getElementById("error");
+      err.textContent = "";
+      const fd = new FormData(form);
+      const missing = [];
+      for (const [k, label] of [["name", "이름"], ["grade", "학년"], ["gender", "성별"], ["phone", "휴대폰 번호"], ["rrn", "주민등록번호"], ["bus", "버스"]])
+        if (!fd.get(k)) missing.push(label);
+      if (!fd.getAll("slots").length) missing.push("참석 시간");
+      if (!fd.get("agree")) missing.push("개인정보 동의");
+      if (!fd.get("agreeRrn")) missing.push("주민등록번호 수집 동의");
+      if (missing.length) { err.textContent = `빠진 항목: ${missing.join(", ")}`; return; }
+      if (!/^01\d{8,9}$/.test(fd.get("phone").replace(/\D/g, ""))) { err.textContent = "휴대폰 번호를 다시 확인해 주세요."; return; }
+      if (!/^\d{6}-[1-8]\d{6}$/.test(fd.get("rrn"))) { err.textContent = "주민등록번호 13자리를 다시 확인해 주세요."; return; }
+      if (!register.open || !register.endpoint) { err.textContent = register.closedMessage; return; }
+
+      const payload = Object.fromEntries(fd);
+      payload.slots = fd.getAll("slots");
+      payload.id = submissionId;
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = "보내는 중…";
+      try {
+        // 시트에 저장됐다는 응답을 받아야 접수 완료로 본다
+        await callServer(register.endpoint, payload);
+        app.innerHTML = `<div class="card" style="margin-top:40px;text-align:center">
+          <h1 style="font-size:24px">신청이 접수됐어요 🙌</h1>
+          <p>회비는 <strong>${esc(fee.bank)} ${esc(fee.account)}</strong>로 보내주세요.<br>입금자명: 학생이름+학년</p>
+          <a class="btn primary" href="../">안내 페이지로</a></div>`;
+      } catch (e) {
+        err.textContent = e.message;
+        btn.disabled = false; btn.textContent = "신청서 제출";
+      }
+    });
+  </script>
+</body>
+</html>
