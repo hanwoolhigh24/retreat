@@ -328,5 +328,19 @@ button.person { cursor: pointer; }
 .att-seg input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
 .att-seg input[value=""]:checked + span { background: var(--line); border-color: var(--ink-3); color: var(--ink); }
 .att-seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
-.q-save > .saved, .q-save > .error { flex: 1; font-size: 14px; }
-.q-save > .saved { color: #1e7a3c; font-weight: 600; }
+.q-save > .error { flex: 1; font-size: 14px; }
+.att-done { color: #1e7a3c; font-weight: 700; margin: 8px 0 0; }
+.att-done:empty { display: none; }
+.att-status { padding: 8px 6px; overflow-x: auto; }
+.att-status table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.att-status th, .att-status td { padding: 9px 0; border: 0; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; background: none; }
+.att-status thead th { font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 5px 0; }
+.att-status tr > th:first-child[scope="row"], .att-status thead th[rowspan] { width: 54px; text-align: left; padding-left: 4px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.att-status .day { border-left: 1px solid var(--line); }
+.att-status .night { background: #eef3f8; }
+.att-status .yes { color: var(--accent); }
+.att-status .no { color: #b3261e; }
+.att-status td { color: var(--ink-3); }
+.att-status tfoot th, .att-status tfoot td { border-bottom: 0; font-weight: 700; color: var(--ink); }
+.att-status .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.att-status td { position: relative; }
