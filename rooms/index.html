@@ -19,6 +19,7 @@
 
   <script type="module">
     import { callServer, esc } from "../assets/common.js";
+    import { planHtml, FLOOR_NAMES, LEGEND, canSleep, USES } from "../assets/floorplan.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
@@ -30,7 +31,6 @@
     const person = (label) => data.people.find((p) => p.label === label);
     const about = (p) => (p.kind !== "학생" ? p.kind : `고${p.grade}${p.gender ? ` ${p.gender}` : ""}`);
     const FILTERS = { 전체: () => true, 남학생: (p) => p.gender === "남", 여학생: (p) => p.gender === "여", 교사: (p) => p.kind !== "학생" };
-    const FLOORS = { "1층": "대세미나실, 소세미나실, 탕비실", "2층": "소세미나실, 남녀 샤워실과 화장실", "3층": "이불보관함, 화장실" };
 
     // 저녁에 참석하지 않으면 그날 자지 않을 가능성이 크다
     const nightNote = (p) => {
@@ -67,24 +67,27 @@
       const waiting = data.people.filter((p) => !roomOf(p.label));
       const shown = waiting.filter(FILTERS[filter]);
       const issues = problems();
-      const floors = [...new Set(data.rooms.map((r) => r.floor))];
+      const floors = [...new Set([...FLOOR_NAMES, ...data.rooms.map((r) => r.floor)])].filter((f) => data.rooms.some((r) => r.floor === f));
       const edit = data.canEdit;
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">이삭의 집</span><h1 style="font-size:26px">방 배정</h1>
-          <p class="muted" style="margin:0">${edit ? "이름을 고른 뒤 방의 '여기로'를 누르세요. 여러 명을 한 번에 옮길 수 있어요." : "배정은 관리자가 바꿀 수 있어요."}</p></div>
+          <p class="muted" style="margin:0">${edit ? "이름을 고른 뒤 방의 '여기로'를 누르세요. 배치도의 방을 누르면 그 방으로 가요." : "여기서는 볼 수만 있어요. 고치려면 관리자 비밀번호로 열거나 구글 시트의 방배정 탭에서 바꿔 주세요."}</p>
+          <p style="margin:12px 0 0"><button class="btn" type="button" id="reload">시트에서 새로 읽기</button></p></div>
+        <datalist id="uses">${USES.map((u) => `<option value="${u}">`).join("")}</datalist>
         ${issues.length ? `<div class="notice-box"><b>확인할 것 ${issues.length}</b><br>${issues.map(esc).join("<br>")}</div>` : ""}
         ${edit ? `<section style="margin-top:20px"><h2>아직 방이 없는 사람 <span class="muted">${waiting.length} / ${data.people.length}</span></h2>
           <div class="tabs">${Object.keys(FILTERS).map((f) => `<button class="tab" type="button" data-filter="${f}" aria-selected="${f === filter}">${f} ${waiting.filter(FILTERS[f]).length}</button>`).join("")}</div>
           <div class="card tags">${shown.map((p) => chip(p.label)).join("") || `<span class="muted">${data.people.length ? "모두 배정했어요." : "신청한 학생이나 교사 명단이 아직 없어요."}</span>`}</div></section>`
         : `<input class="input" id="find" type="search" placeholder="이름 찾기" aria-label="이름 찾기" value="${esc(find)}" style="margin-top:16px">
           <p class="muted">방이 정해지지 않은 사람 ${waiting.length}명</p>`}
-        ${floors.map((f) => `<section style="margin-top:28px"><h2>${esc(f)}</h2><p class="lead">${esc(FLOORS[f] || "")}</p><div class="rooms">
-          ${data.rooms.filter((r) => r.floor === f).map((r) => `<div class="card room">
+        ${floors.map((f) => `<section style="margin-top:28px"><h2>${esc(f)}</h2><div class="card fp-floor" style="margin-bottom:12px">${planHtml(f, data.rooms)}${f === floors[0] ? LEGEND : ""}</div><div class="rooms">
+          ${data.rooms.filter((r) => r.floor === f).map((r) => `<div class="card room" id="room-${esc(r.room)}">
             <div class="room-head"><b>${esc(r.room)}</b><span class="muted">${r.gender ? `${esc(r.gender)} · ` : ""}${r.names.length}${r.capacity ? ` / ${esc(r.capacity)}` : ""}명</span>
-              ${edit ? `<button class="btn" type="button" data-put="${esc(r.room)}" ${picked.size ? "" : "hidden"}>여기로</button>` : ""}</div>
-            <div class="tags">${r.names.map(chip).join("") || `<span class="muted">비어 있음</span>`}</div>
+              ${edit ? `<button class="btn" type="button" data-put="${esc(r.room)}" ${picked.size && canSleep(r.room) ? "" : "hidden"}>여기로</button>` : ""}</div>
+            ${r.purpose && !edit ? `<p style="margin:0 0 8px">용도: ${esc(r.purpose)}</p>` : ""}
+            <div class="tags">${r.names.map(chip).join("") || (canSleep(r.room) ? `<span class="muted">배정한 사람 없음</span>` : "")}</div>
             ${r.note && !edit ? `<p class="muted" style="margin:8px 0 0">${esc(r.note)}</p>` : ""}
-            ${edit ? `<div class="room-set"><select class="input" data-set="gender" data-room="${esc(r.room)}" aria-label="${esc(r.room)} 남녀 구분">${[["", "남녀 미정"], ["남", "남"], ["여", "여"]].map(([v, l]) => `<option value="${v}" ${v === r.gender ? "selected" : ""}>${l}</option>`).join("")}</select>
+            ${edit ? `<div class="room-set"><input class="input wide" data-set="purpose" data-room="${esc(r.room)}" list="uses" maxlength="30" placeholder="용도 (예: 학생 숙소, 조모임)" aria-label="${esc(r.room)} 용도" value="${esc(r.purpose || "")}"><select class="input" data-set="gender" data-room="${esc(r.room)}" aria-label="${esc(r.room)} 남녀 구분">${[["", "남녀 미정"], ["남", "남"], ["여", "여"]].map(([v, l]) => `<option value="${v}" ${v === r.gender ? "selected" : ""}>${l}</option>`).join("")}</select>
               <input class="input" data-set="capacity" data-room="${esc(r.room)}" inputmode="numeric" maxlength="2" placeholder="정원" aria-label="${esc(r.room)} 정원" value="${esc(r.capacity)}">
               <input class="input" data-set="note" data-room="${esc(r.room)}" maxlength="100" placeholder="메모" aria-label="${esc(r.room)} 메모" value="${esc(r.note)}"></div>` : ""}
           </div>`).join("")}</div></section>`).join("")}
@@ -102,6 +105,8 @@
     app.addEventListener("click", async (e) => {
       const t = e.target.closest("button");
       if (!t || !data) return;
+      if (t.dataset.place) return goTo(t.dataset.place);
+      if (t.id === "reload") return refresh(true);
       if (t.dataset.person) { picked.has(t.dataset.person) ? picked.delete(t.dataset.person) : picked.add(t.dataset.person); draw(); }
       else if (t.dataset.filter) { filter = t.dataset.filter; draw(); }
       else if (t.dataset.put) move(data.rooms.find((r) => r.room === t.dataset.put));
@@ -128,6 +133,33 @@
     });
     app.addEventListener("change", (e) => { if (e.target.dataset.set === "gender") draw(); });
 
+    function goTo(room) {
+      const card = document.getElementById(`room-${room}`);
+      card?.scrollIntoView({ block: "start" });
+      card?.querySelector("input, button, select")?.focus({ preventScroll: true });
+    }
+
+    // 시트에서 바꾼 내용을 다시 읽는다. 저장하지 않은 것이 있으면 건드리지 않는다.
+    let readAt = 0, reading = false;
+    async function refresh(asked) {
+      if (reading || !data || app.inert) return;
+      if (dirty && !(asked && confirm("저장하지 않은 내용이 사라져요. 시트에서 새로 읽을까요?"))) return;
+      reading = true;
+      const btn = document.getElementById("reload");
+      btn.disabled = true; btn.textContent = "읽는 중…";
+      app.inert = !!asked;
+      try {
+        const fresh = await callServer(endpoint, { action: "rooms", password: pw });
+        readAt = Date.now();
+        if (!dirty || asked) { dirty = false; data = fresh; for (const n of [...picked]) if (!person(n)) picked.delete(n); draw(); }
+      } catch (err) { if (asked) { draw(); alertNote(err.message); } }
+      reading = false; app.inert = false;
+      const b = document.getElementById("reload");
+      b.disabled = false; if (b.textContent === "읽는 중…") b.textContent = "시트에서 새로 읽기";
+    }
+    const alertNote = (m) => { document.getElementById("reload").insertAdjacentHTML("afterend", `<span class="error" role="alert" style="margin-left:10px">${esc(m)}</span>`); };
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && !dirty && !picked.size && document.activeElement?.id !== "find" && Date.now() - readAt > 30000) refresh(false); });
+
     async function unlock(password) {
       const error = document.getElementById("error");
       if (!endpoint) { error.textContent = "구글 시트를 연결한 뒤에 쓸 수 있어요."; return; }
@@ -135,10 +167,11 @@
       btn.disabled = true; btn.textContent = "확인 중…";
       try {
         data = await callServer(endpoint, { action: "rooms", password });
-        pw = password;
+        pw = password; readAt = Date.now();
         sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
         document.getElementById("logout").hidden = false;
         draw();
+        if (location.hash) goTo(decodeURIComponent(location.hash.slice(1)));
       } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
     }
     document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
