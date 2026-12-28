@@ -93,6 +93,8 @@
             <p class="muted" style="margin:0 0 10px">${[...t.counts.grades, ...t.counts.genders].map((x) => `${esc(x.label)} ${x.n}`).join(" · ")} · 교회 출발 버스 ${t.counts.bus}</p>
             <table><thead><tr><th>시간</th><th>학생</th><th>선생님</th><th>합계</th></tr></thead><tbody>${t.counts.slots.map((x) => `<tr><td>${esc(x.label)}</td><td>${x.n}</td><td>${x.staff}${x.unknown ? ` <span class="muted">(미정 ${x.unknown})</span>` : ""}</td><td><b>${x.n + x.staff}</b></td></tr>`).join("")}</tbody></table>
             <p class="muted" style="margin:10px 0 0">선생님 ${t.counts.staff.total}명 가운데 ${t.counts.staff.answered}명이 참석 여부를 적었어요. 담당 교역자도 선생님 수에 들어 있어요.</p>
+            ${t.counts.staff.waiting?.length ? `<details style="margin-top:12px"><summary>아직 답하지 않은 선생님 ${t.counts.staff.waiting.length}명</summary><p>${t.counts.staff.waiting.map(esc).join(", ")}</p></details>` : ""}
+            <p style="margin:12px 0 0"><a class="btn" href="../attend/">선생님 참석 적기</a></p>
           </div>
         </section>` : ""}
 
