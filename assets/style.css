@@ -168,6 +168,8 @@ details p { margin: 4px 0 8px; color: var(--ink-2); }
 
 .map { border-radius: 10px; border: 1px solid var(--line); background: #fff; margin-bottom: 12px; }
 
+.map-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+
 /* 하단 고정 신청 버튼 */
 .cta-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
