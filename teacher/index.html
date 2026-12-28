@@ -16,7 +16,7 @@
         <a href="#timeline">타임라인</a>
         <a href="#pastor">말씀 방향</a>
         <a href="../worship/">예배·콘티</a>
-        <a href="../rooms/">방 배정</a>
+        <a href="#place">배치도·방</a>
         <a href="#roles">역할</a>
         <a href="#supplies">물품</a>
         <a href="#sound">음향</a>
@@ -42,6 +42,7 @@
   <script type="module">
     import { loadCamp, callServer, esc, daysUntil } from "../assets/common.js";
     import { answersHtml } from "../assets/questions.js";
+    import { planHtml, FLOOR_NAMES, LEGEND, headcount } from "../assets/floorplan.js";
 
     const quiz = await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json();
 
@@ -118,6 +119,8 @@
           <div class="card">${answersHtml(quiz, t.pastor || {}) || `<span class="muted">아직 답을 받지 않았어요.</span>`}</div>
         </section>
 
+        <section id="place"></section>
+
         <section id="find">
           <h2>내 할 일 찾기</h2>
           <input class="input" id="name-filter" type="search" placeholder="이름을 적으면 맡은 일만 보여요" autocomplete="off">
@@ -135,7 +138,35 @@
       const filter = document.getElementById("name-filter");
       filter.addEventListener("input", () => renderSheet(t.tabs, filter.value.trim()));
       renderSheet(t.tabs, "");
+      renderPlace(t.rooms || []);
       renderBudget(t.budget, null);
+    }
+
+    /* ---------- 이삭의 집 배치도. 방을 누르면 그 층 아래에 자세한 내용이 나온다 ---------- */
+    function renderPlace(rooms) {
+      const box = document.getElementById("place");
+      let picked = "";
+      const detail = (r) => `<div class="fp-detail" role="status"><b>${esc(r.room)}</b> <span class="muted">${[r.gender && `${r.gender}자`, headcount(r)].filter(Boolean).map(esc).join(" · ")}</span>
+        <p>용도: ${r.purpose ? esc(r.purpose) : `<span class="pending">미정</span>`}</p>${r.note ? `<p class="muted">${esc(r.note)}</p>` : ""}
+        ${r.names.length ? `<div class="tags">${r.names.map((n) => `<span class="tag">${esc(n)}</span>`).join("")}</div>` : ""}
+        <p><a href="../rooms/#${encodeURIComponent(r.room)}">이 방 고치기</a></p></div>`;
+      const draw = () => {
+        const on = rooms.find((r) => r.room === picked);
+        box.innerHTML = `<h2>이삭의 집 배치도</h2>
+          <p class="lead">방을 누르면 용도와 명단이 나와요.</p>
+          ${FLOOR_NAMES.map((f) => { const list = rooms.filter((r) => r.floor === f);
+            return `<div class="card fp-floor"><h3>${f}<span class="muted">배정 ${list.reduce((n, r) => n + r.names.length, 0)}명</span></h3>${planHtml(f, rooms, picked)}${on?.floor === f ? detail(on) : ""}</div>`; }).join("")}
+          ${LEGEND}
+          <p style="margin:12px 0 0"><a class="btn" href="../rooms/">방 배정과 용도 고치기</a></p>`;
+      };
+      box.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-place]");
+        if (!b) return;
+        picked = picked === b.dataset.place ? "" : b.dataset.place;
+        draw();
+        box.querySelector(`[data-place="${CSS.escape(b.dataset.place)}"]`).focus({ preventScroll: true });
+      });
+      draw();
     }
 
     /* ---------- 예산은 이 페이지에서, 결산은 회계 장부에서 온다 ---------- */
@@ -260,7 +291,7 @@
       }
       const r = await callServer(endpoint, { action: "teacher", password: pw });
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
-      return { ...empty, ...r.content, pastor: r.pastor, sections: later, warnings: r.warnings, tabs: r.tabs, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+      return { ...empty, ...r.content, pastor: r.pastor, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
 
     async function unlock(pw) {
