@@ -137,8 +137,15 @@
           <dl class="kv">
             <dt>장소</dt><dd>${esc(venue.detail)}</dd>
             <dt>주소</dt><dd>${pending(venue.address)}</dd>
+            ${venue.phone ? `<dt>전화</dt><dd><a href="${telLink(venue.phone)}" class="btn">${esc(venue.phone)}</a></dd>` : ""}
             <dt>이동</dt><dd>${esc(venue.transport)}</dd>
           </dl>
+          ${/미정|예정/.test(venue.address) ? "" : `<div class="map-links">
+            <a class="btn" href="https://map.naver.com/p/search/${encodeURIComponent(venue.address)}" target="_blank" rel="noopener">네이버 지도</a>
+            <a class="btn" href="https://map.kakao.com/link/search/${encodeURIComponent(venue.address)}" target="_blank" rel="noopener">카카오맵</a></div>`}
+          ${venue.bus || venue.subway ? `<h3 style="margin:20px 0 10px;font-size:16px">대중교통으로 오시는 길</h3><dl class="kv">
+            ${venue.bus ? `<dt>광역버스</dt><dd class="pre">${esc(venue.bus)}</dd>` : ""}
+            ${venue.subway ? `<dt>지하철</dt><dd class="pre">${esc(venue.subway)}</dd>` : ""}</dl>` : ""}
         </div>
       </section>
 
