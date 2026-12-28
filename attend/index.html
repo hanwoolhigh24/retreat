@@ -36,16 +36,44 @@
     const done = (p) => FIELDS.some((k) => p.answers[k]);
     addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
 
-    function drawNames() {
-      me = null;
+    // 접수한 선생님의 날짜별 참석과 숙박. 시트에 적힌 값을 그대로 보여 준다
+    const DAYS = [["2/11<br>목", [["d1am", "오전"], ["d1pm", "오후"], ["d1ev", "저녁"], ["n1", "숙박"]]], ["2/12<br>금", [["d2am", "오전"], ["d2pm", "오후"], ["d2ev", "저녁"], ["n2", "숙박"]]], ["2/13<br>토", [["d3am", "오전"]]]];
+    const COLS = DAYS.flatMap(([, c]) => c.map(([k], i) => ({ k, cls: (i ? "" : "day ") + (k[0] === "n" ? "night" : "") })));
+    const MARK = { "●": ["yes", "참석"], "×": ["no", "불참"], "": ["", "미정"] };
+    function statusTable() {
+      const list = people.filter(done);
+      if (!list.length) return "";
+      return `<section style="margin-top:28px"><h2>접수 현황</h2>
+        <div class="card att-status"><table>
+          <thead><tr><th rowspan="2" scope="col">이름</th>${DAYS.map(([d, c]) => `<th class="day" scope="colgroup" colspan="${c.length}">${d}</th>`).join("")}</tr>
+            <tr>${DAYS.flatMap(([, c]) => c.map(([, l]) => l)).map((l, i) => `<th scope="col" class="${COLS[i].cls}">${l}</th>`).join("")}</tr></thead>
+          <tbody>${list.map((p) => `<tr><th scope="row">${esc(p.name)}</th>${COLS.map(({ k, cls }) => `<td class="${cls} ${MARK[p.answers[k]][0]}"><span aria-hidden="true">${p.answers[k] || "–"}</span><span class="sr">${MARK[p.answers[k]][1]}</span></td>`).join("")}</tr>`).join("")}</tbody>
+          <tfoot><tr><th scope="row">참석</th>${COLS.map(({ k, cls }) => `<td class="${cls}">${list.filter((p) => p.answers[k] === "●").length}</td>`).join("")}</tr></tfoot>
+        </table></div>
+        <p class="muted" style="margin-top:8px">● 참석·숙박, × 안 함, – 미정</p></section>`;
+    }
+    // 이름 목록이 떠 있을 때만 시트의 최신 답으로 다시 그린다
+    async function refresh() {
+      if (!pw || me || busy) return;
+      try {
+        const next = (await callServer(endpoint, { action: "attend", password: pw })).people;
+        if (!me && !busy) { people = next; const y = scrollY; drawNames(lastMessage); scrollTo(0, y); }
+      } catch { /* 새로 읽지 못하면 앞에서 읽은 내용을 그대로 둔다 */ }
+    }
+    let lastMessage = "";
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+    function drawNames(message = "") {
+      me = null; lastMessage = message;
       app.innerHTML = `<div class="hero" style="padding-bottom:16px"><span class="eyebrow">선생님 참석 접수</span><h1 style="font-size:26px">이름을 골라 주세요</h1>
-          <p class="muted" style="margin:0">✓는 이미 답한 분이에요. 다시 눌러 고칠 수 있어요.</p></div>
+          <p class="muted" style="margin:0">✓는 이미 답한 분이에요. 다시 눌러 고칠 수 있어요.</p>
+          <p class="att-done" role="status">${esc(message)}</p></div>
         <div class="names">${people.map((p, i) => `<button class="btn" type="button" data-name="${i}">${esc(p.name)}${done(p) ? ` <span class="ok" aria-label="답함">✓</span>` : ""}</button>`).join("")}</div>
-        <p class="muted" style="margin-top:16px">답한 분 ${people.filter(done).length} / ${people.length}명. 이름이 없으면 준비팀에 알려 주세요.</p>`;
+        <p class="muted" style="margin-top:16px">답한 분 ${people.filter(done).length} / ${people.length}명. 이름이 없으면 준비팀에 알려 주세요.</p>${statusTable()}`;
       scrollTo(0, 0);
     }
 
-    function drawForm(message = "", kind = "") {
+    function drawForm(message = "") {
       const labels = (k) => NIGHTY[k] || CHOICES.map((c) => c[1]);
       app.innerHTML = `<div class="hero" style="padding-bottom:12px"><button class="btn" type="button" id="back">← 다른 이름</button>
           <h1 style="font-size:26px">${esc(me.name)}님</h1><p class="muted" style="margin:0">아직 모르는 칸은 '미정'으로 두고, 정해지면 다시 들어와 고쳐 주세요.</p></div>
@@ -54,7 +82,7 @@
           ${g.items.map(([k, label, sub]) => `<fieldset class="att-row"><legend>${label}${sub ? ` <span class="muted">${sub}</span>` : ""}</legend>
             <div class="att-seg">${CHOICES.map(([v], i) => `<label><input type="radio" name="${k}" value="${v}" ${answers[k] === v ? "checked" : ""}><span>${labels(k)[i]}</span></label>`).join("")}</div></fieldset>`).join("")}
         </div></section>`).join("")}
-        <div class="cta-bar"><div class="q-save"><span class="${kind || "muted"}" id="note" role="status">${esc(message)}</span><button class="btn primary" id="save" type="button">저장하기</button></div></div>`;
+        <div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${esc(message)}</span><button class="btn primary" id="save" type="button">저장하기</button></div></div>`;
     }
     const note = (m, kind = "muted") => { const n = document.getElementById("note"); n.textContent = m; n.className = kind; };
 
@@ -67,7 +95,7 @@
       const t = e.target.closest("button");
       if (!t || busy) return;
       if (t.dataset.name) { me = people[t.dataset.name]; answers = { ...me.answers }; drawForm(); scrollTo(0, 0); }
-      else if (t.id === "back") { if (!dirty() || confirm("저장하지 않은 답이 있어요. 나갈까요?")) drawNames(); }
+      else if (t.id === "back") { if (!dirty() || confirm("저장하지 않은 답이 있어요. 나갈까요?")) { drawNames(); refresh(); } }
       else if (t.dataset.all) {
         // 교회 출발 버스는 참석과 따로 정하므로, 전체 참석을 눌러도 바꾸지 않는다
         for (const k of FIELDS) if (k !== "bus" || t.dataset.all === "×") answers[k] = t.dataset.all;
@@ -75,12 +103,14 @@
       } else if (t.id === "save") {
         if (!dirty()) return note(done(me) ? "이미 저장돼 있어요" : "먼저 답을 골라 주세요");
         busy = true; app.inert = true; note("저장하는 중…");
+        let saved = "";
         try {
           const r = await callServer(endpoint, { action: "attendSave", password: pw, name: me.name, before: me.answers, answers });
-          me.answers = r.answers; answers = { ...r.answers };
-          drawForm("저장했어요. 감사합니다!", "saved");
+          me.answers = r.answers;
+          saved = `${me.name}님의 답을 저장했어요. 감사합니다!`;
         } catch (err) { note(err.message, "error"); }
         busy = false; app.inert = false;
+        if (saved) { drawNames(saved); refresh(); }
       }
     });
 
