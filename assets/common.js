@@ -55,6 +55,25 @@ export async function callServer(endpoint, body) {
   return result;
 }
 
+// 긴 페이지에서 지금 보고 있는 곳을 메뉴에 표시한다
+const nav = document.querySelector(".nav");
+let ticking = false;
+function markNav() {
+  ticking = false;
+  let now = null;
+  for (const a of nav.querySelectorAll('a[href^="#"]')) {
+    const el = a.hash.length > 1 && document.getElementById(decodeURIComponent(a.hash.slice(1)));
+    if (el && el.getClientRects().length && el.getBoundingClientRect().top < 120) now = a;
+  }
+  const old = nav.querySelector("[aria-current]");
+  if (old === now) return;
+  old?.removeAttribute("aria-current");
+  if (!now) return;
+  now.setAttribute("aria-current", "true");
+  nav.scrollLeft = now.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + now.offsetWidth / 2;
+}
+if (nav) addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(markNav); } }, { passive: true });
+
 export function telLink(phone) {
   return `tel:${String(phone).replace(/[^0-9+]/g, "")}`;
 }
