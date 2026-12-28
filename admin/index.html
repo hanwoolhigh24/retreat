@@ -52,7 +52,7 @@
       { key: "schedule", title: "일정", of: list("", "", [text("label", "날짜 이름"), { key: "date", label: "날짜", type: "date" }, list("items", "순서", [text("time", "시간"), text("title", "내용")], "순서")], "날짜") },
       { key: "verses", title: "예배 말씀", of: list("", "", [text("service", "예배"), text("title", "설교 제목"), text("ref", "본문"), area("message", "한 문장 메시지")], "예배") },
       { key: "meals", title: "식사 암송 구절", of: list("", "", [text("meal", "식사"), text("ref", "위치 (예: 롬 1:16)"), area("text", "암송 구절")], "식사") },
-      { key: "venue", title: "장소", of: [text("name", "짧은 이름"), text("detail", "장소"), text("address", "주소"), area("transport", "이동")] },
+      { key: "venue", title: "장소", of: [text("name", "짧은 이름"), text("detail", "장소"), text("address", "주소"), text("phone", "전화"), area("transport", "이동"), area("bus", "광역버스로 오는 길"), area("subway", "지하철로 오는 길")] },
       { key: "notices", title: "알려 드립니다", of: list("", "", [text("title", "제목"), area("body", "내용")], "알림") },
       { key: "prayers", title: "기도제목", of: list("", "", [text("who", "대상"), area("text", "기도제목")], "기도제목") },
     ];
