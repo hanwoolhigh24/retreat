@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>선생님 참석 접수</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../">2027 고등부 겨울수련회</a></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">선생님</span><h1>참석 접수</h1>
+      <p class="muted">안내받은 번호 8자리를 입력하세요.</p>
+      <input class="input" id="pw" type="text" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="번호" aria-label="번호" required>
+      <p class="error" id="error" role="alert"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+
+    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const app = document.getElementById("app");
+    const KEY = "attend-code";
+    // 칸 이름은 Code.gs의 STAFF_FIELDS와 같아야 한다
+    const GROUPS = [
+      { title: "2월 11일(목)", items: [["bus", "교회에서 함께 출발", ""], ["d1am", "오전", "8시~12시"], ["d1pm", "오후", "12시~6시"], ["d1ev", "저녁", "6시~12시"], ["n1", "이날 밤 숙박", "11일 → 12일"]] },
+      { title: "2월 12일(금)", items: [["d2am", "오전", "8시~12시"], ["d2pm", "오후", "12시~6시"], ["d2ev", "저녁", "6시~12시"], ["n2", "이날 밤 숙박", "12일 → 13일"]] },
+      { title: "2월 13일(토)", items: [["d3am", "오전", "8시~돌아올 때"]] },
+    ];
+    const FIELDS = GROUPS.flatMap((g) => g.items.map((i) => i[0]));
+    const CHOICES = [["●", "참석"], ["×", "불참"], ["", "미정"]];
+    const NIGHTY = { n1: ["숙박", "안 함", "미정"], n2: ["숙박", "안 함", "미정"], bus: ["함께", "따로", "미정"] };
+    let pw, people = [], me = null, answers = {}, busy = false;
+    const dirty = () => me && FIELDS.some((k) => answers[k] !== me.answers[k]);
+    const done = (p) => FIELDS.some((k) => p.answers[k]);
+    addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
+
+    function drawNames() {
+      me = null;
+      app.innerHTML = `<div class="hero" style="padding-bottom:16px"><span class="eyebrow">선생님 참석 접수</span><h1 style="font-size:26px">이름을 골라 주세요</h1>
+          <p class="muted" style="margin:0">✓는 이미 답한 분이에요. 다시 눌러 고칠 수 있어요.</p></div>
+        <div class="names">${people.map((p, i) => `<button class="btn" type="button" data-name="${i}">${esc(p.name)}${done(p) ? ` <span class="ok" aria-label="답함">✓</span>` : ""}</button>`).join("")}</div>
+        <p class="muted" style="margin-top:16px">답한 분 ${people.filter(done).length} / ${people.length}명. 이름이 없으면 준비팀에 알려 주세요.</p>`;
+      scrollTo(0, 0);
+    }
+
+    function drawForm(message = "", kind = "") {
+      const labels = (k) => NIGHTY[k] || CHOICES.map((c) => c[1]);
+      app.innerHTML = `<div class="hero" style="padding-bottom:12px"><button class="btn" type="button" id="back">← 다른 이름</button>
+          <h1 style="font-size:26px">${esc(me.name)}님</h1><p class="muted" style="margin:0">아직 모르는 칸은 '미정'으로 두고, 정해지면 다시 들어와 고쳐 주세요.</p></div>
+        <div class="quick"><button class="btn" type="button" data-all="●">전체 참석</button><button class="btn" type="button" data-all="×">전체 불참</button></div>
+        ${GROUPS.map((g) => `<section style="margin-top:20px"><h2>${g.title}</h2><div class="card att">
+          ${g.items.map(([k, label, sub]) => `<fieldset class="att-row"><legend>${label}${sub ? ` <span class="muted">${sub}</span>` : ""}</legend>
+            <div class="att-seg">${CHOICES.map(([v], i) => `<label><input type="radio" name="${k}" value="${v}" ${answers[k] === v ? "checked" : ""}><span>${labels(k)[i]}</span></label>`).join("")}</div></fieldset>`).join("")}
+        </div></section>`).join("")}
+        <div class="cta-bar"><div class="q-save"><span class="${kind || "muted"}" id="note" role="status">${esc(message)}</span><button class="btn primary" id="save" type="button">저장하기</button></div></div>`;
+    }
+    const note = (m, kind = "muted") => { const n = document.getElementById("note"); n.textContent = m; n.className = kind; };
+
+    app.addEventListener("change", (e) => {
+      if (e.target.type !== "radio") return;
+      answers[e.target.name] = e.target.value;
+      note(dirty() ? "아직 저장하지 않았어요" : "");
+    });
+    app.addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t || busy) return;
+      if (t.dataset.name) { me = people[t.dataset.name]; answers = { ...me.answers }; drawForm(); scrollTo(0, 0); }
+      else if (t.id === "back") { if (!dirty() || confirm("저장하지 않은 답이 있어요. 나갈까요?")) drawNames(); }
+      else if (t.dataset.all) {
+        // 교회 출발 버스는 참석과 따로 정하므로, 전체 참석을 눌러도 바꾸지 않는다
+        for (const k of FIELDS) if (k !== "bus" || t.dataset.all === "×") answers[k] = t.dataset.all;
+        drawForm(t.dataset.all === "●" && !answers.bus ? "교회 출발도 골라 주세요" : "아직 저장하지 않았어요");
+      } else if (t.id === "save") {
+        if (!dirty()) return note(done(me) ? "이미 저장돼 있어요" : "먼저 답을 골라 주세요");
+        busy = true; app.inert = true; note("저장하는 중…");
+        try {
+          const r = await callServer(endpoint, { action: "attendSave", password: pw, name: me.name, before: me.answers, answers });
+          me.answers = r.answers; answers = { ...r.answers };
+          drawForm("저장했어요. 감사합니다!", "saved");
+        } catch (err) { note(err.message, "error"); }
+        busy = false; app.inert = false;
+      }
+    });
+
+    async function unlock(code) {
+      const error = document.getElementById("error"), btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "불러오는 중…";
+      try {
+        people = (await callServer(endpoint, { action: "attend", password: code })).people;
+        pw = code;
+        try { localStorage.setItem(KEY, code); } catch { /* 저장 공간이 없으면 다음에 다시 입력한다 */ }
+        drawNames();
+      } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value.trim()); });
+    const saved = localStorage.getItem(KEY);
+    if (saved) unlock(saved);
+  </script>
+</body>
+</html>
