@@ -283,3 +283,29 @@ button.person { cursor: pointer; }
 .song-edit { display: grid; gap: 8px; grid-template-columns: 1fr 110px; }
 .song-edit .input:nth-child(n+3) { grid-column: 1 / -1; }
 .song-move { display: flex; gap: 8px; margin-top: 8px; }
+
+/* 층별 배치도 */
+.fp { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; padding: 2px; background: var(--ink-2); border-radius: 8px; }
+.fp-room, .fp-fixed { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 11px; line-height: 1.25; overflow: hidden; border-radius: 3px; }
+.fp-room { position: relative; padding: 0 1px; border: 0; background: #fff; color: var(--ink); cursor: pointer; }
+.fp-room b { font-size: 13px; }
+.fp-room.m, .fp-legend .m::before { background: #dcebfb; }
+.fp-room.f, .fp-legend .f::before { background: #fde3ea; }
+.fp-room i { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.fp-room[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.fp-room[aria-pressed="true"] i { background: #fff; }
+.fp-room:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.fp-fixed { background: var(--line); color: var(--ink-2); }
+.fp-fixed.open { background: #fff; }
+.fp-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+.fp-legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 5px; border: 1px solid var(--ink-3); border-radius: 3px; background: #fff; vertical-align: -1px; }
+.fp-legend .dot::before { width: 7px; height: 7px; border: 0; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+.fp-floor { padding: 12px; }
+.fp-floor h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 16px; }
+.fp-floor h3 .muted { font-weight: 400; }
+.fp-detail { margin-top: 10px; padding: 12px; background: var(--bg); border-radius: 10px; }
+.fp-detail p { margin: 6px 0 0; }
+.fp-detail .tags { margin-top: 8px; }
+.room { scroll-margin-top: 68px; }
+.room-set .wide { grid-column: 1 / -1; }
+.fp-room span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
