@@ -49,6 +49,12 @@
     const d = daysUntil(meta.start);
     const dday = d > 0 ? `D-${d}` : d === 0 ? "D-DAY" : "";
 
+    // 예배별 기도와 설교 담당. 문의 연락처에 있는 분은 그 직분까지 적는다.
+    const titled = (names) => names.split(/[,\n]/).map((n) => n.trim()).filter(Boolean)
+      .map((n) => contacts.find((c) => c.name.startsWith(`${n} `))?.name || n).join(", ");
+    const leaders = (service) => [["기도", camp.leaders?.[service]?.pray], ["설교", camp.leaders?.[service]?.preach]]
+      .filter(([, names]) => names).map(([role, names]) => `<span><b>${role}</b> ${esc(titled(names))}</span>`).join("");
+
     document.getElementById("app").innerHTML = `
       <div class="hero">
         <span class="eyebrow">${esc(meta.label)}${dday ? ` · ${dday}` : ""}</span>${edit("meta")}
@@ -118,6 +124,7 @@
               <div class="ttl">${pending(v.title)}</div>
               ${v.ref ? `<div class="muted">${esc(v.ref)}</div>` : ""}
               ${v.message ? `<div class="pre">${esc(v.message)}</div>` : ""}
+              ${leaders(v.service) ? `<div class="leaders">${leaders(v.service)}</div>` : ""}
             </div>`).join("")}
         </div>
         <h3 style="font-size:16px;margin:20px 0 8px">식사 암송 구절${edit("meals")}</h3>
