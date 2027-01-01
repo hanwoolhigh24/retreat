@@ -28,9 +28,10 @@ const tidy = (v) => String(v ?? "").replace(/[\p{Extended_Pictographic}\u{1F1E6}
 const cell = (v) => (v && typeof v === "object" ? { ...v, content: tidy(v.content) } : tidy(v));
 
 /**
- * doc: { title, sub, landscape, pages: [{ title, blocks: [{ heading, text, head, body, widths, small, fill, keep }] }] }
+ * doc: { title, sub, landscape, pages: [{ title, blocks: [{ heading, text, head, body, widths, small, fill, keep, plain }] }] }
  * widths는 A4 기준 mm이고 A3에서는 같은 비율로 커진다. 빈칸이면 남는 폭을 나눠 쓴다.
  * fill은 줄 높이를 늘려 종이를 채우고, keep은 표가 두 장으로 나뉘지 않게 다음 장에서 시작한다.
+ * plain은 선이 없는 글이다.
  */
 export async function makePdf(doc, size, filename) {
   const [regular, bold] = await prepare();
@@ -54,8 +55,8 @@ export async function makePdf(doc, size, filename) {
       if (!b.body) continue;
       window.jspdf.jsPDF.API.autoTable.call(pdf, {
         startY: y, head: b.head ? [b.head.map(cell)] : undefined, body: b.body.map((r) => r.map(cell)),
-        margin: { left: edge, right: edge, top: edge, bottom: edge + 4 * k }, rowPageBreak: "avoid", theme: "grid",
-        styles: { font: "P", fontSize: (b.small || 9) * k, cellPadding: (b.small ? 0.9 : 1.6) * k, lineColor: 190, lineWidth: 0.15 * k, textColor: 27, overflow: "linebreak", valign: "middle" },
+        margin: { left: edge, right: edge, top: edge, bottom: edge + 4 * k }, rowPageBreak: "avoid", theme: b.plain ? "plain" : "grid",
+        styles: { font: "P", fontSize: (b.small || 9) * k, cellPadding: (b.plain ? 0.7 : b.small ? 0.9 : 1.6) * k, lineColor: 190, lineWidth: b.plain ? 0 : 0.15 * k, textColor: 27, overflow: "linebreak", valign: "middle" },
         headStyles: { fillColor: [31, 78, 121], textColor: 255, fontStyle: "bold" },
         bodyStyles: b.fill ? { minCellHeight: (H - y - edge - (b.fill === true ? 14 : b.fill) * k) / b.body.length } : {},
         columnStyles: Object.fromEntries((b.widths || []).map((w, i) => [i, w ? { cellWidth: w * k } : {}])),

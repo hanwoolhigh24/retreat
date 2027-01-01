@@ -35,11 +35,11 @@ function place(t, title, n) {
 export function draftPlan(t, schedule) {
   return schedule.map((day, n) => day.items.map((item) => {
     const service = serviceOf(item.title, n);
-    const owner = isBlank(item.title) ? "" : service ? t.tabs.worship.find((w) => w.service === service && w.role === "말씀")?.owner || ""
+    const owner = isBlank(item.title) ? "" : item.owner ? item.owner : service ? t.tabs.worship.find((w) => w.service === service && w.role === "말씀")?.owner || ""
       : uniq(jobsFor(item.title, t.tabs.roles).map((r) => r.owner)).join(", ");
     const cells = {};
     for (const p of t.people.staff) { const v = duty(t, item, n, p); if (v) cells[p.name] = v; }
-    return { time: clock(item.time), title: item.title, owner, place: isBlank(item.title) ? "" : place(t, item.title, n), cells };
+    return { time: clock(item.time), title: item.title, owner, place: isBlank(item.title) ? "" : item.place || place(t, item.title, n), cells };
   }));
 }
 
@@ -67,7 +67,7 @@ export function checkPlan(t, schedule) {
   const add = (kind, n, text) => issues.push({ kind, day: schedule[n]?.label.split(" ")[0] || "", text });
   const answers = new Map(t.people.staff.map((p) => [p.name, p.answers]));
   const days = schedule.map((day, n) => {
-    day.items.forEach((i, k) => { if (isBlank(i.title)) add("일정", n, `${i.time}~${day.items[k + 1]?.time || "끝"} 프로그램을 정해야 해요`); });
+    day.items.forEach((i, k) => { if (isBlank(i.title)) add("일정", n, `${i.time}~${day.items[k + 1]?.time || "끝"} 프로그램을 정해야 해요`); else if (i.state === "제안") add("일정", n, `${i.time} ${i.title}은(는) 아직 제안이에요. 정하면 '확정'으로 바꿔 주세요`); });
     if (n < schedule.length - 1 && !day.items.some((i) => /취침/.test(i.title))) add("일정", n, "마지막 일정 뒤에 세면과 취침 시간이 없어요");
     const sheet = t.plan?.[n];
     const out = { label: day.label, made: !!sheet, done: 0, all: 0 };

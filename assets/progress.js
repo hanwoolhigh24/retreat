@@ -80,8 +80,9 @@ export const serviceOf = (title, n) => (!/예배|집회/.test(title) ? "" : SERV
 /** 날짜별 프로그램과 준비 상태: [{ label, items: [{ time, title, status, note, due }] }] */
 export function programs(d) {
   const dueOf = (auto) => d.timeline.find((t) => t.auto === auto)?.due || "";
-  return d.schedule.map((day, n) => ({ label: day.label, items: day.items.filter((i) => !/^기상/.test(i.title)).map((i) => {
-    const row = (status, note, due = "") => ({ time: i.time, title: i.title, status, note, due });
+  return (d.days || d.schedule).map((day, n) => ({ label: day.label, items: day.items.filter((i) => !/^기상/.test(i.title) && i.state !== "선생님만").map((i) => {
+    const row = (status, note, due = "") => ({ id: i.id, time: i.time, title: i.title, status, note, due });
+    if (i.state === "제안") return row("todo", "제안 단계예요. 정하면 '확정'으로 바꿔요", dueOf("program"));
     if (isBlank(i.title)) return row("todo", "무엇을 할지 아직 정하지 않았어요", dueOf("program"));
     if (/예배|집회/.test(i.title)) {
       const key = /개회/.test(i.title) ? "open" : /폐회/.test(i.title) ? "close" : n === 0 ? "d1ev" : "d2ev";
@@ -92,7 +93,7 @@ export function programs(d) {
     const lead = /방탈출/.test(i.title) && d.escape?.find((x) => x.item === "리더");
     if (lead) return row("doing", `리더 ${lead.text.split("\n")[0]} · 내용은 아래 방탈출 한 장 요약`);
     const jobs = jobsFor(i.title, d.roles);
-    if (!jobs.length) return row("todo", "역할분담에 이어진 할 일이 없어요");
+    if (!jobs.length) return i.owner ? row("doing", `담당 ${i.owner}`) : row("todo", "역할분담에 이어진 할 일이 없어요");
     const led = jobs.filter((r) => r.owner);
     const names = [...new Set(led.map((r) => r.owner))].join(", ");
     return row(led.length ? "doing" : "todo", `할 일 ${jobs.length}개 중 리더 정함 ${led.length}개${names ? ` (${names})` : ""}`, jobs.map((r) => r.due).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x)).sort()[0]);

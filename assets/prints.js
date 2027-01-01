@@ -1,5 +1,6 @@
 // 출력물 목록. 새 출력물은 이 목록에 한 묶음을 더하면 화면에도 나온다.
 import { planView } from "./plan.js";
+import { teacherDays, planPage, hasPlan } from "./programs.js";
 
 const join = (...v) => v.filter(Boolean).join(" · ");
 const roomName = (r) => (/^\d+$/.test(r) ? `${r}호` : r);
@@ -17,7 +18,7 @@ export const PRINTS = [
     build({ t, camp }, size) {
       const per = size === "a3" ? 30 : 15;
       const show = (v) => (v.draft ? `${v.text}*` : v.text);
-      return planView(t, camp.schedule).flatMap((day) => {
+      return planView(t, teacherDays(t, camp)).flatMap((day) => {
         const parts = Math.max(1, Math.ceil(day.names.length / per)), n = Math.ceil(day.names.length / parts);
         return Array.from({ length: parts }, (_, i) => ({ title: `액션플랜 ${day.label}${parts > 1 ? ` (${i + 1}/${parts})` : ""}`, blocks: [{
           small: size === "a3" ? 5 : 6, fill: true,
@@ -42,6 +43,8 @@ export const PRINTS = [
     } },
   { id: "schedule", title: "시간표", size: "a3", note: "벽에 붙이는 3일 시간표", landscape: true,
     build: ({ camp }) => [{ blocks: [{ head: timeHead(camp), small: 13, fill: 24, widths: [18, 74, 18, 74, 18, 75], body: timeRows(camp).map((r) => r.map((v, i) => (i % 2 ? v : bold(v)))) }, { text: camp.scheduleNote }] }] },
+  { id: "programs", title: "프로그램 세부계획", size: "a4", note: "세부계획이 있는 프로그램을 모두 모은 것. 하나씩은 프로그램 일정 화면에서 받아요",
+    build({ t }) { const list = (t.programs || []).filter((p) => p.state !== "뺌" && hasPlan(p)); return list.length ? list.map(planPage) : null; } },
   { id: "groups", title: "조편성", size: "a4", note: "조별 이름, 학년, 성별, 참석, 숙소",
     build({ t }) {
       const list = t.groups?.list || [];
