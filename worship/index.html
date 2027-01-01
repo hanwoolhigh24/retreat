@@ -20,6 +20,7 @@
   <script type="module">
     import { callServer, esc } from "../assets/common.js";
     import { LABELS } from "../assets/slots.js";
+    import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
@@ -65,11 +66,24 @@
     const find = (n) => data.people.find((p) => p.label === n) || data.people.find((p) => p.name === n);
     const rolesOf = (s, p) => data.roles.filter((r) => split(data.assign[s.key][r]).some((n) => find(n) === p));
 
+    // 역할분담에서 맡은 일과 같은 예배의 다른 순서를 함께 본다
+    const nameOf = (n) => { const p = find(n); return !p ? n : p.kind === "학생" ? p.label : p.name; };
+    const duties = () => [...(data.busy || []), ...data.services.flatMap((s) => data.roles.flatMap((r) => split(data.assign[s.key][r]).filter((n) => n !== "없음" && n !== "×").map((n) => ({ who: nameOf(n), what: `${s.label} · ${r}`, slots: [s.slot], key: `${s.key}|${r}` }))))];
+    const both = (s, role, n) => clashes(duties(), nameOf(n), [s.slot], `${s.key}|${role}`);
+    // 겹치면 물어보고, 넣을 이름을 돌려준다. 넣지 않으면 빈 글자
+    async function settle(s, role, n) {
+      const hits = both(s, role, n);
+      if (!hits.length) return n;
+      const answer = await askOverlap(nameOf(n), hits, freePeople(data.people.filter((p) => p.kind !== "학생"), duties(), [s.slot], split(data.assign[s.key][role]).map(nameOf)));
+      return answer === "keep" ? n : answer ? answer.name : "";
+    }
+
     function dutyNote(s, role) {
       const names = split(data.assign[s.key][role]).filter((n) => n !== "×");
       const off = names.filter((n) => find(n)?.slots[s.slot] === "×");
       const unknown = names.filter((n) => find(n)?.slots[s.slot] === "");
-      return `${off.length ? `<div class="error">이 시간에 오지 않아요: ${off.map(esc).join(", ")}</div>` : ""}${unknown.length ? `<div class="muted">참석 여부 미정: ${unknown.map(esc).join(", ")}</div>` : ""}`;
+      const busy = names.filter((n) => n !== "없음" && both(s, role, n).length);
+      return `${busy.length ? `<div class="muted">같은 시간에 다른 일도 있어요: ${busy.map(esc).join(", ")}</div>` : ""}${off.length ? `<div class="error">이 시간에 오지 않아요: ${off.map(esc).join(", ")}</div>` : ""}${unknown.length ? `<div class="muted">참석 여부 미정: ${unknown.map(esc).join(", ")}</div>` : ""}`;
     }
 
     function picker(s, role) {
@@ -150,7 +164,12 @@
         const duty = data.assign[current().key];
         const p = find(d.pick);
         const names = split(duty[picking]).filter((n) => n !== "×" && n !== "없음");
-        duty[picking] = (names.some((n) => find(n) === p) ? names.filter((n) => find(n) !== p) : [...names, p.label]).join(", ");
+        if (names.some((n) => find(n) === p)) duty[picking] = names.filter((n) => find(n) !== p).join(", ");
+        else {
+          const who = await settle(current(), picking, p.label);
+          if (!who) return;
+          duty[picking] = [...names, who].join(", ");
+        }
         dirty = true; draw();
       }
       else if (d.add) { data.songs.push({ place, type: d.add, title: "", key: "", link: "", note: "" }); dirty = true; draw(); app.querySelector(`[data-song="${data.songs.length - 1}"]`).focus(); }
@@ -172,6 +191,20 @@
           document.getElementById("note").textContent = "저장했어요";
         } catch (err) { note.textContent = err.message; t.disabled = false; }
         app.inert = false;
+      }
+    });
+
+    // 이름을 직접 적은 경우에는 칸을 벗어날 때 새로 적은 이름만 물어본다
+    let typedFrom = [];
+    app.addEventListener("focusin", (e) => { if (e.target.dataset.role) typedFrom = split(e.target.value); });
+    app.addEventListener("change", async (e) => {
+      const role = e.target.dataset.role, s = current();
+      if (!role) return;
+      const old = typedFrom, duty = data.assign[s.key];
+      typedFrom = split(duty[role]);
+      for (const n of split(duty[role]).filter((x) => !old.includes(x))) {
+        const who = await settle(s, role, n);
+        if (who !== n) { duty[role] = split(duty[role]).flatMap((x) => (x !== n ? [x] : who ? [who] : [])).join(", "); dirty = true; draw(); }
       }
     });
 
