@@ -11,7 +11,7 @@ export const AUTO = [
 const SERVICES = { open: "첫째날 개회예배", d1ev: "첫째날 저녁집회", d2ev: "둘째날 저녁집회", close: "셋째날 폐회예배" };
 const KEYS = Object.keys(SERVICES);
 const ROLES = [["기도", "기도"], ["말씀", "설교"], ["찬양리더", "찬양 인도"]];
-const isBlank = (title) => /준비\s*중|미정/.test(title);
+export const isBlank = (title) => /준비\s*중|미정/.test(title);
 const level = (n, all) => (all && n >= all ? "done" : n ? "doing" : "todo");
 
 const owner = (d, key, role) => d.worship.some((w) => w.service === SERVICES[key] && w.role === role);
@@ -68,6 +68,15 @@ const LINKS = [
   [/취침/, (r) => /취침/.test(r.detail)],
 ];
 
+/** 일정 이름에 이어진 역할분담의 할 일 */
+export function jobsFor(title, roles) {
+  const link = LINKS.find(([re]) => re.test(title));
+  return link ? roles.filter((r) => r.status !== "해당없음" && link[1](r)) : [];
+}
+
+/** 예배나 집회면 그 예배의 이름, 아니면 빈칸. n은 몇째 날인지(0부터) */
+export const serviceOf = (title, n) => (!/예배|집회/.test(title) ? "" : SERVICES[/개회/.test(title) ? "open" : /폐회/.test(title) ? "close" : n === 0 ? "d1ev" : "d2ev"]);
+
 /** 날짜별 프로그램과 준비 상태: [{ label, items: [{ time, title, status, note, due }] }] */
 export function programs(d) {
   const dueOf = (auto) => d.timeline.find((t) => t.auto === auto)?.due || "";
@@ -80,8 +89,7 @@ export function programs(d) {
       const left = parts.filter((p) => !p[1]).map((p) => p[0]), ok = parts.filter((p) => p[1]).map((p) => p[0]);
       return row(level(ok.length, 4), [ok.length && `정함: ${ok.join(", ")}`, left.length && `남음: ${left.join(", ")}`].filter(Boolean).join(" · "), dueOf("worship"));
     }
-    const link = LINKS.find(([re]) => re.test(i.title));
-    const jobs = link ? d.roles.filter((r) => r.status !== "해당없음" && link[1](r)) : [];
+    const jobs = jobsFor(i.title, d.roles);
     if (!jobs.length) return row("todo", "역할분담에 이어진 할 일이 없어요");
     const led = jobs.filter((r) => r.owner);
     const names = [...new Set(led.map((r) => r.owner))].join(", ");

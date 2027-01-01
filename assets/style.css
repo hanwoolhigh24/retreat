@@ -336,7 +336,27 @@ button.person { cursor: pointer; }
 .role-date.late { color: #b42318; font-weight: 600; }
 .role-due { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .role-due .input { flex: 1; min-width: 0; background: #fff; padding: 9px 12px; }
-.picker .person:disabled { opacity: .45; cursor: default; }
+.picker .person:disabled { background: var(--line); color: var(--ink-3); border-style: dashed; cursor: not-allowed; }
+.picker .why { margin: 10px 0 0; font-size: 14px; color: #b42318; }
+
+/* 중요 알림 */
+.alerts { margin: 16px 0 0; padding: 14px 16px; background: #fdeaea; border: 1px solid #f3c2c2; border-radius: var(--radius); color: #7a1a12; }
+.alerts h2 { margin: 0 0 4px; font-size: 16px; }
+.alert-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #f3c2c2; font-size: 15px; }
+.alert-row small { display: block; font-size: 13px; color: #7a1a12; }
+.alert-row .btn { flex: none; }
+.quick-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 16px 0 0; }
+.quick-links .btn { padding: 8px 6px; }
+
+/* 액션플랜과 출력물 */
+.bar { height: 8px; margin: 8px 0 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.plan-duty { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 8px 0 0; font-size: 15px; }
+.plan-duty > b { font-weight: 600; }
+.draft { color: var(--ink-3); font-style: italic; }
+.print-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.print-row:first-child { border-top: 0; }
+.print-row .btn { flex: none; }
 
 /* 층별 배치도 */
 .fp { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; padding: 2px; background: var(--ink-2); border-radius: 8px; }
