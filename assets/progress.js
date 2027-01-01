@@ -89,6 +89,8 @@ export function programs(d) {
       const left = parts.filter((p) => !p[1]).map((p) => p[0]), ok = parts.filter((p) => p[1]).map((p) => p[0]);
       return row(level(ok.length, 4), [ok.length && `정함: ${ok.join(", ")}`, left.length && `남음: ${left.join(", ")}`].filter(Boolean).join(" · "), dueOf("worship"));
     }
+    const lead = /방탈출/.test(i.title) && d.escape?.find((x) => x.item === "리더");
+    if (lead) return row("doing", `리더 ${lead.text.split("\n")[0]} · 내용은 아래 방탈출 한 장 요약`);
     const jobs = jobsFor(i.title, d.roles);
     if (!jobs.length) return row("todo", "역할분담에 이어진 할 일이 없어요");
     const led = jobs.filter((r) => r.owner);

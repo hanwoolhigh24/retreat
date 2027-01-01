@@ -2,7 +2,7 @@
 import { isBlank, jobsFor, serviceOf } from "./progress.js";
 
 const MEAL = /아침|점심|저녁 \+|식사/;
-const WITH_GROUP = /조별|OT|오리엔테이션|코스게임/i;
+const WITH_GROUP = /조별|OT|오리엔테이션|코스게임|방탈출/i;
 const IDLE = /^(불참|휴식)$/;
 const clock = (t) => String(t || "").trim().slice(0, 5);
 const slotOf = (n, time) => (n === 2 ? "d3am" : `d${n + 1}${time < "12:00" ? "am" : time < "18:00" ? "pm" : "ev"}`);

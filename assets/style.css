@@ -428,6 +428,14 @@ button.person { cursor: pointer; }
   .money th:first-child, .money td:first-child { width: 23%; }
 }
 
+/* 항목과 내용 */
+.facts { margin: 0; }
+.facts > div { display: grid; grid-template-columns: 104px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.facts > div:first-child { border-top: 0; padding-top: 0; }
+.facts dt { font-weight: 700; word-break: keep-all; }
+.facts dd { margin: 0; line-height: 1.6; }
+@media (max-width: 520px) { .facts > div { grid-template-columns: 1fr; gap: 2px; } }
+
 /* 같은 시간에 두 가지 일을 맡길 때 묻는 창 */
 .ask { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; border: 0; border-radius: 16px; padding: 22px 20px 20px; color: var(--ink); background: #fff; }
 .ask::backdrop { background: rgb(15 25 40 / .45); }

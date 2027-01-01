@@ -67,6 +67,8 @@ export const PRINTS = [
       return [{ blocks: [{ heading: "담당", head: ["순서", ...names], widths: [24], body: roles.map((r) => [bold(r), ...names.map((n) => t.tabs.worship.find((w) => w.service === n && w.role === r)?.owner || "")]) },
         { heading: "찬양", head: ["예배", "구분", "곡", "키", "메모"], widths: [34, 18, 0, 16, 50], body: songs.map((s) => [s.place, s.type, bold(s.title), s.key, s.note]) }].filter((b) => b.body.length) }];
     } },
+  { id: "escape", title: "방탈출 한 장 요약", size: "a4", note: "선생님 참고용. 학생에게는 보여 주지 마세요",
+    build: ({ t }) => (t.escape?.length ? [{ blocks: [{ small: 11, widths: [36], body: t.escape.map((x) => [bold(x.item), x.text]) }] }] : null) },
   { id: "supplies", title: "준비물품 점검표", size: "a4", note: "분류별 물품과 손으로 표시할 빈칸",
     build: ({ t }) => (t.tabs.supplies.length ? [{ blocks: [...by(t.tabs.supplies, "group")].map(([g, rows]) => ({ heading: g || "기타", widths: [10, 0, 16, 26, 34, 34], head: ["확인", "물품", "개수", "담당", "박스·위치", "비고"],
       body: rows.map((r) => ["", bold(r.item), r.count, r.owner, join(r.box, r.place), r.note]) })) }] : null) },
