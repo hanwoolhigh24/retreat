@@ -29,6 +29,7 @@
 
     const at = (id) => { const [s, r] = id.split("|"); return data.assign[s]?.[r]; };
     const value = (id) => edits[id]?.next ?? at(id);
+    const NONE = "없음"; // 그 예배에 없는 순서. 사람 이름과 함께 쓰지 않는다
     const split = (v) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
     const count = (s) => data.roles.filter((r) => value(`${s.key}|${r}`).trim()).length;
 
@@ -52,10 +53,12 @@
 
     function picker(s, id) {
       const chosen = split(value(id));
-      return `<div class="picker">${[["참석", "●"], ["아직 모름", ""], ["불참", "×"]].map(([title, m]) => {
+      return `<div class="picker"><div class="tags"><button type="button" class="tag person" data-none aria-pressed="${chosen.includes(NONE)}">없음 <small>이 예배에는 없는 순서</small></button></div>
+        ${[["참석", "●"], ["아직 모름", ""], ["불참", "×"]].map(([title, m]) => {
         const rows = data.people.filter((p) => p.slots[s.slot] === m);
         return rows.length ? `<p class="muted">${title} ${rows.length}명</p><div class="tags">${rows.map((p) => `<button type="button" class="tag person" data-pick="${esc(p.name)}" aria-pressed="${chosen.includes(p.name)}">${esc(p.name)}${p.kind === "교역자" ? " <small>교역자</small>" : ""}</button>`).join("")}</div>` : "";
-      }).join("")}<p class="muted">학생은 이름을 직접 적어 주세요.</p></div>`;
+      }).join("")}<form class="outside"><label class="muted" for="outside">학생이나 외부에서 오시는 분</label>
+        <div><input class="input" id="outside" maxlength="60" autocomplete="off" placeholder="이름 적기"><button class="btn" type="submit">추가</button></div></form></div>`;
     }
 
     function row(s, role) {
@@ -68,6 +71,14 @@
     }
 
     const serviceOf = (id) => data.services.find((s) => s.key === id.split("|")[0]);
+    const people = (id) => split(value(id)).filter((n) => n !== NONE);
+    // 명단에 없는 이름을 적던 중이면 그 이름까지 넣는다. 추가를 누르지 않고 저장해도 빠지지 않는다.
+    function addOutside() {
+      const box = document.getElementById("outside");
+      const names = box ? split(box.value).filter((n) => !people(picking).includes(n)) : [];
+      if (names.length) set(picking, [...people(picking), ...names].join(", "));
+      if (box) box.value = "";
+    }
     const redraw = (id) => { const el = id && app.querySelector(`[data-row="${id}"]`); if (el) el.outerHTML = row(serviceOf(id), id.split("|")[1]); };
 
     function render() {
@@ -120,7 +131,9 @@
     app.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
+      if (b.type === "submit") return;
       const d = b.dataset;
+      addOutside();
       if (b.id === "save") save();
       else if (d.open) {
         const old = picking;
@@ -130,11 +143,21 @@
         app.querySelector(`[data-open="${d.open}"]`).focus();
       } else if (d.theirs) { delete edits[d.theirs]; keep(); redraw(d.theirs); status(); }
       else if (d.pick) {
-        const names = split(value(picking));
+        const names = people(picking);
         set(picking, (names.includes(d.pick) ? names.filter((n) => n !== d.pick) : [...names, d.pick]).join(", "));
         redraw(picking);
         app.querySelector(`[data-pick="${d.pick}"]`).focus();
+      } else if ("none" in d) {
+        set(picking, value(picking) === NONE ? "" : NONE);
+        redraw(picking);
+        app.querySelector("[data-none]").focus();
       }
+    });
+    app.addEventListener("submit", (e) => {
+      e.preventDefault();
+      addOutside();
+      redraw(picking);
+      document.getElementById("outside").focus();
     });
 
     async function load() {
