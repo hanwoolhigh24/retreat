@@ -148,7 +148,7 @@
       else if (d.pick) {
         const duty = data.assign[current().key];
         const p = find(d.pick);
-        const names = split(duty[picking]).filter((n) => n !== "×");
+        const names = split(duty[picking]).filter((n) => n !== "×" && n !== "없음");
         duty[picking] = (names.some((n) => find(n) === p) ? names.filter((n) => find(n) !== p) : [...names, p.label]).join(", ");
         dirty = true; draw();
       }
