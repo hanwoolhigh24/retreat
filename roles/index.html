@@ -20,6 +20,7 @@
   <script type="module">
     import { callServer, esc, daysUntil } from "../assets/common.js";
     import { LABELS, ALL, BEFORE, needSlots, needText, names as slotNames, missing } from "../assets/slots.js";
+    import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
@@ -39,6 +40,11 @@
     const clash = (r) => [...split(r.owner).map((n) => [n, true]), ...split(r.helpers).map((n) => [n, false])]
       .map(([n, leader]) => ({ n, ...missing(personOf(n), needSlots(r.need), leader) })).filter((x) => x.off.length);
 
+    // 지금 화면의 역할 담당과 예배 담당을 모은다. 같은 주요역할 안의 일은 한 가지 일로 본다.
+    const keyOf = (r) => `${r.team}|${r.role}`;
+    const duties = () => [...data.rows.filter((r) => r.status !== "해당없음").flatMap((r) => Object.keys(PARTS).flatMap((k) => split(r[k]).map((who) => ({ who, what: `${[r.team, r.detail.split("\n")[0].slice(0, 40)].filter(Boolean).join(" · ")} (${PARTS[k]})`, slots: needSlots(r.need) || [], key: keyOf(r) })))), ...(data.busy || [])];
+    const both = (r, who, all = duties()) => clashes(all, who, needSlots(r.need), keyOf(r));
+
     function change(r, next) {
       const old = before.get(r.row) || { owner: r.owner, helpers: r.helpers, due: r.due, need: r.need };
       Object.assign(r, next);
@@ -54,8 +60,8 @@
       const other = split(r[part === "owner" ? "helpers" : "owner"]);
       // 명단에 없는 이름이 시트에 적혀 있으면 뺄 수 있게 함께 보여 준다
       const extra = chosen.filter((n) => !data.people.some((p) => p.name === n)).map((n) => ({ name: n, note: "명단에 없음" }));
-      const slots = needSlots(r.need), leader = part === "owner";
-      const people = [...data.people.map((p) => { const m = missing(p, slots, leader); return { name: p.name, m, note: [p.kind === "교역자" ? "교역자" : "", m.blocked ? "불참" : coming(m), load(p.name) ? `${load(p.name)}개` : ""].filter(Boolean).join(", ") }; }), ...extra];
+      const slots = needSlots(r.need), leader = part === "owner", all = duties();
+      const people = [...data.people.map((p) => { const m = missing(p, slots, leader); return { name: p.name, m, note: [p.kind === "교역자" ? "교역자" : "", m.blocked ? "불참" : coming(m), !m.blocked && both(r, p.name, all).length ? "시간 겹침" : "", load(p.name) ? `${load(p.name)}개` : ""].filter(Boolean).join(", ") }; }), ...extra];
       // 이미 고른 사람은 불참이어도 뺄 수 있게 눌리도록 둔다
       const off = (p) => !chosen.includes(p.name) && (other.includes(p.name) || p.m?.blocked);
       const blocked = people.filter((p) => p.m?.blocked);
@@ -74,13 +80,13 @@
         ${same.length ? `<button class="btn" type="button" data-spread="${r.row}" style="margin-top:12px">${esc(r.role || r.team)}의 빈 일 ${same.length}개도 ${esc(r.owner)}</button>` : ""}</div>`;
     }
 
-    function rowHtml(r) {
+    function rowHtml(r, all) {
       const on = picking === r.row;
       const skip = r.status === "해당없음";
       return `<div class="role-row" id="row-${r.row}"><div>${esc(r.detail)}<div class="muted">${[r.role, skip ? "작년 해당없음" : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
         <div class="role-who"><span>${r.owner ? `<b>${esc(r.owner)}</b>` : `<span class="muted">리더 미정</span>`}${r.helpers ? `<span class="muted"> · 팀원 ${esc(r.helpers)}</span>` : ""}${before.has(r.row) ? ` <span class="badge doing">저장 전</span>` : ""}
           <span class="role-date ${late(r) ? "late" : ""}">${r.due ? `마감 ${esc(dateText(r.due))}${late(r) ? " 지남" : ""}` : skip ? "" : "마감일 없음"}</span>
-          ${skip ? "" : `<span class="role-date">${r.need ? esc(r.need) : "시간 안 정함"}</span>`}${clash(r).map((x) => `<span class="role-date late">${esc(x.n)}: ${slotNames(x.off)} 불참</span>`).join("")}</span>
+          ${skip ? "" : `<span class="role-date">${r.need ? esc(r.need) : "시간 안 정함"}</span>`}${clash(r).map((x) => `<span class="role-date late">${esc(x.n)}: ${slotNames(x.off)} 불참</span>`).join("")}${skip ? "" : [...split(r.owner), ...split(r.helpers)].map((n) => [n, both(r, n, all)]).filter(([, h]) => h.length).map(([n, h]) => `<span class="role-date">${esc(n)}: ${slotNames([...new Set(h.flatMap((x) => x.slots))])}에 다른 일 ${h.length}개</span>`).join("")}</span>
           ${data.canEdit ? `<button class="btn" type="button" data-open="${r.row}" aria-expanded="${on}">${on ? "닫기" : r.owner ? "고치기" : "지정"}</button>` : ""}</div>
         ${on ? picker(r) : ""}</div>`;
     }
@@ -88,6 +94,7 @@
     function draw(message = "") {
       const todo = data.rows.filter(needs).length;
       const shown = data.rows.filter((r) => !onlyEmpty || needs(r) || before.has(r.row) || picking === r.row);
+      const busyAll = duties();
       const teams = [...new Set(shown.map((r) => r.team))];
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">조직과 역할</span><h1 style="font-size:26px">역할 담당 지정</h1>
@@ -95,7 +102,7 @@
         <div class="tabs"><button class="tab" type="button" data-only="" aria-selected="${!onlyEmpty}">전체 ${data.rows.length}</button>
           <button class="tab" type="button" data-only="1" aria-selected="${onlyEmpty}">리더 미정 ${todo}</button></div>
         ${teams.map((t) => { const all = data.rows.filter((r) => r.team === t), left = all.filter(needs).length;
-          return `<details class="card group" data-team="${esc(t)}" ${opened.has(t) ? "open" : ""}><summary>${esc(t || "기타")} <span class="muted">${all.length}개 중 ${left ? `${left}개 미정` : "미정 없음"}</span></summary>${shown.filter((r) => r.team === t).map(rowHtml).join("")}</details>`; }).join("") || `<div class="card muted">리더를 모두 정했어요.</div>`}
+          return `<details class="card group" data-team="${esc(t)}" ${opened.has(t) ? "open" : ""}><summary>${esc(t || "기타")} <span class="muted">${all.length}개 중 ${left ? `${left}개 미정` : "미정 없음"}</span></summary>${shown.filter((r) => r.team === t).map((r) => rowHtml(r, busyAll)).join("")}</details>`; }).join("") || `<div class="card muted">리더를 모두 정했어요.</div>`}
         ${data.canEdit ? `<div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${esc(message || (before.size ? `${before.size}개 저장 전` : ""))}</span><button class="btn primary" id="save" type="button" ${before.size ? "" : "disabled"}>저장</button></div></div>` : ""}`;
     }
 
@@ -129,14 +136,23 @@
       else if (d.part) { part = d.part; draw(); app.querySelector(`[data-part="${part}"]`).focus({ preventScroll: true }); }
       else if (d.pick) {
         const r = rowOf(picking), names = split(r[part]), has = names.includes(d.pick);
-        change(r, { [part]: part === "owner" ? (has ? "" : d.pick) : (has ? names.filter((n) => n !== d.pick) : [...names, d.pick]).join(", ") });
+        let who = d.pick;
+        const hits = has ? [] : both(r, who);
+        if (hits.length) {
+          const answer = await askOverlap(who, hits, freePeople(data.people, duties(), needSlots(r.need), [...split(r.owner), ...split(r.helpers)]));
+          if (!answer) return;
+          if (answer.name) who = answer.name;
+        }
+        change(r, { [part]: part === "owner" ? (has ? "" : who) : (has ? names.filter((n) => n !== who) : [...names, who]).join(", ") });
         draw();
-        app.querySelector(`[data-pick="${CSS.escape(d.pick)}"]`)?.focus({ preventScroll: true });
+        app.querySelector(`[data-pick="${CSS.escape(who)}"]`)?.focus({ preventScroll: true });
       }
       else if (d.spread) {
         const r = rowOf(+d.spread);
         const all = data.rows.filter((x) => x !== r && x.team === r.team && x.role === r.role && needs(x));
         const can = all.filter((x) => !missing(personOf(r.owner), needSlots(x.need), true).blocked);
+        const hits = [...new Map(can.flatMap((x) => both(x, r.owner)).map((h) => [h.what, h])).values()];
+        if (hits.length && await askOverlap(r.owner, hits) !== "keep") return;
         can.forEach((x) => change(x, { owner: r.owner, helpers: split(x.helpers).filter((n) => n !== r.owner).join(", ") }));
         draw(can.length < all.length ? `오지 않는 시간이 있는 ${all.length - can.length}개는 그대로 두었어요` : "");
       }
@@ -166,7 +182,7 @@
       try {
         const r = await callServer(endpoint, { action: "roles", password: pw });
         if (app.inert || app.contains(document.activeElement) && document.activeElement.matches("input")) return;
-        data.people = r.people;
+        data.people = r.people; data.busy = r.busy;
         if (!before.size) setData({ rows: r.rows });
         const y = scrollY; draw(); scrollTo(0, y);
       } catch { /* 새로 읽지 못하면 앞에서 읽은 내용을 그대로 둔다 */ }
