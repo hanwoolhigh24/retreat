@@ -22,7 +22,7 @@
     const { endpoint } = camp.register;
     document.getElementById("brand").textContent = camp.meta.label;
 
-    let data, picking = "";
+    let data, picking = "", saving = false;
     // 아직 저장하지 않은 칸만 모은다: "예배|역할" → { before: 고치기 전 값, next: 적은 값, clash: 다른 사람이 먼저 바꿈 }
     let edits = {};
     try { edits = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { /* 임시 저장을 못 읽으면 시트 내용만 쓴다 */ }
@@ -98,27 +98,38 @@
       const n = Object.keys(edits).length;
       data.services.forEach((s) => { app.querySelector(`[data-count="${s.key}"]`).textContent = `${count(s)} / ${data.roles.length} 정함`; });
       document.getElementById("progress").textContent = `${data.services.reduce((a, s) => a + count(s), 0)} / ${data.services.length * data.roles.length}`;
-      document.getElementById("note").textContent = text || (n ? `저장하지 않은 칸 ${n}개` : "");
-      document.getElementById("save").disabled = !n;
+      document.getElementById("note").textContent = saving ? "저장하는 중… 계속 적으셔도 돼요" : text || (n ? `저장하지 않은 칸 ${n}개` : "");
+      document.getElementById("save").disabled = !n || saving;
     }
 
+    // 저장을 기다리는 동안에도 계속 적을 수 있다. 그 사이 더 고친 칸은 다음 저장 때 보낸다.
     async function save() {
-      app.inert = true;
-      status("저장하는 중…");
+      const old = picking;
+      picking = "";
+      redraw(old);
+      const sent = Object.entries(edits).map(([id, e]) => { const [service, role] = id.split("|"); return { service, role, before: e.before, next: e.next }; });
+      saving = true;
+      status();
       let text;
       try {
-        const changes = Object.entries(edits).map(([id, e]) => { const [service, role] = id.split("|"); return { service, role, before: e.before, next: e.next }; });
-        const r = await callServer(endpoint, { action: "dutySave", key, changes });
+        const r = await callServer(endpoint, { action: "dutySave", key, changes: sent });
         data.assign = r.assign;
-        edits = Object.fromEntries(r.conflicts.map(({ service, role }) => { const id = `${service}|${role}`; return [id, { before: at(id), next: edits[id].next, clash: true }]; }));
+        const clash = new Set(r.conflicts.map((c) => `${c.service}|${c.role}`));
+        for (const c of sent) { const id = `${c.service}|${c.role}`; if (edits[id]) edits[id] = { before: at(id), next: edits[id].next, clash: clash.has(id) }; }
         keep();
-        picking = "";
-        render();
-        text = r.conflicts.length ? `${r.conflicts.length}칸은 확인이 필요해요` : "저장했어요. 감사합니다!";
-        const first = r.conflicts[0];
-        if (first) { document.getElementById(`s-${first.service}`).open = true; document.getElementById(`${first.service}|${first.role}`).scrollIntoView({ block: "center" }); }
+        for (const el of app.querySelectorAll("[data-row]")) {
+          const id = el.dataset.row, input = el.querySelector("input");
+          if (input.value !== value(id) && input !== document.activeElement) input.value = value(id);
+          el.querySelector(".duty-more").innerHTML = note(serviceOf(id), id);
+        }
+        if (clash.size) {
+          text = `${clash.size}칸은 확인이 필요해요`;
+          const first = r.conflicts[0];
+          document.getElementById(`s-${first.service}`).open = true;
+          document.getElementById(`${first.service}|${first.role}`).scrollIntoView({ block: "center" });
+        } else if (!Object.keys(edits).length) text = "저장했어요. 감사합니다!";
       } catch (e) { text = e.message; }
-      app.inert = false;
+      saving = false;
       status(text);
     }
 
@@ -167,7 +178,7 @@
     }
     // 다른 앱에 갔다가 돌아오면 다른 분이 적은 내용을 새로 받는다
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && data && !app.inert && !Object.keys(edits).length && !app.contains(document.activeElement)) load().catch(() => {});
+      if (document.visibilityState === "visible" && data && !saving && !Object.keys(edits).length && !app.contains(document.activeElement)) load().catch(() => {});
     });
     load().catch((e) => { app.innerHTML = `<p class="error" style="padding:40px 0">${esc(e.message)}</p>`; });
   </script>
