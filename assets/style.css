@@ -97,6 +97,7 @@ section > .lead { color: var(--ink-3); font-size: 15px; margin: -6px 0 12px; }
 }
 .card + .card { margin-top: 12px; }
 .grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.grid > .card + .card { margin-top: 0; } /* 간격은 gap이 맡는다. 나란히 놓인 카드의 높이를 맞춘다 */
 @media (min-width: 640px) { .grid.two { grid-template-columns: 1fr 1fr; } }
 
 .kv { display: grid; grid-template-columns: 72px 1fr; gap: 10px 12px; margin: 0; }
