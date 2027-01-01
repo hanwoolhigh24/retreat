@@ -18,6 +18,7 @@
 
   <script type="module">
     import { callServer, esc } from "../assets/common.js";
+    import { attendTable } from "../assets/attend-table.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
@@ -36,21 +37,10 @@
     const done = (p) => FIELDS.some((k) => p.answers[k]);
     addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
 
-    // 접수한 선생님의 날짜별 참석과 숙박. 시트에 적힌 값을 그대로 보여 준다
-    const DAYS = [["2/11<br>목", [["d1am", "오전"], ["d1pm", "오후"], ["d1ev", "저녁"], ["n1", "숙박"]]], ["2/12<br>금", [["d2am", "오전"], ["d2pm", "오후"], ["d2ev", "저녁"], ["n2", "숙박"]]], ["2/13<br>토", [["d3am", "오전"]]]];
-    const COLS = DAYS.flatMap(([, c]) => c.map(([k], i) => ({ k, cls: (i ? "" : "day ") + (k[0] === "n" ? "night" : "") })));
-    const MARK = { "●": ["yes", "참석"], "×": ["no", "불참"], "": ["", "미정"] };
     function statusTable() {
       const list = people.filter(done);
-      if (!list.length) return "";
-      return `<section style="margin-top:28px"><h2>접수 현황</h2>
-        <div class="card att-status"><table>
-          <thead><tr><th rowspan="2" scope="col">이름</th>${DAYS.map(([d, c]) => `<th class="day" scope="colgroup" colspan="${c.length}">${d}</th>`).join("")}</tr>
-            <tr>${DAYS.flatMap(([, c]) => c.map(([, l]) => l)).map((l, i) => `<th scope="col" class="${COLS[i].cls}">${l}</th>`).join("")}</tr></thead>
-          <tbody>${list.map((p) => `<tr><th scope="row">${esc(p.name)}</th>${COLS.map(({ k, cls }) => `<td class="${cls} ${MARK[p.answers[k]][0]}"><span aria-hidden="true">${p.answers[k] || "–"}</span><span class="sr">${MARK[p.answers[k]][1]}</span></td>`).join("")}</tr>`).join("")}</tbody>
-          <tfoot><tr><th scope="row">참석</th>${COLS.map(({ k, cls }) => `<td class="${cls}">${list.filter((p) => p.answers[k] === "●").length}</td>`).join("")}</tr></tfoot>
-        </table></div>
-        <p class="muted" style="margin-top:8px">● 참석·숙박, × 안 함, – 미정</p></section>`;
+      return !list.length ? "" : `<details class="card group" style="margin-top:20px"><summary>접수 현황 ${list.length}명</summary>${attendTable(list)}
+        <p class="muted" style="margin:8px 0 0">● 참석·숙박, × 안 함, – 미정</p></details>`;
     }
     // 이름 목록이 떠 있을 때만 시트의 최신 답으로 다시 그린다
     async function refresh() {
