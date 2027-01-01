@@ -126,7 +126,7 @@
         <section id="find">
           <h2>내 할 일 찾기</h2>
           <input class="input" id="name-filter" type="search" aria-label="이름으로 찾기" placeholder="이름을 적으면 맡은 일만 보여요" autocomplete="off">
-          ${t.sheetUrl ? `<p class="muted" style="margin:8px 0 0">역할, 물품, 음향, 불침번은 <a href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트</a>에서 고쳐요. 고친 뒤 이 페이지를 새로 열면 반영돼요.</p>` : ""}
+          ${t.sheetUrl ? `<p class="muted" style="margin:8px 0 0">역할 담당은 <a href="../roles/">담당 지정</a>에서, 물품, 음향, 불침번은 <a href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트</a>에서 고쳐요. 고친 뒤 이 페이지를 새로 열면 반영돼요.</p>` : ""}
         </section>
         <div id="from-sheet"></div>
 
@@ -247,6 +247,11 @@
       tick();
     }
 
+    const dueHtml = (r) => {
+      if (!/^\d{4}-\d\d-\d\d$/.test(r.due || "")) return small(r.due);
+      const late = daysUntil(r.due) < 0 && !["완료", "해당없음"].includes(r.status);
+      return `<div class="role-date ${late ? "late" : ""}">${fmt(r.due)}${late ? " 지남" : ""}</div>`;
+    };
     const sheetBadge = (s) => {
       if (!s) return "";
       const cls = /안됨|미확인/.test(s) ? "late" : /완료|도착/.test(s) ? "done" : /진행|예정/.test(s) ? "doing" : "";
@@ -269,8 +274,9 @@
       const html = [
         section("worship", "예배 담당", mine(tabs.worship), (rows) => `<p class="lead"><a href="../worship/">찬양 콘티까지 보기</a></p><div class="grid two">${[...groupBy(rows, "service")].map(([g, list]) => `<div class="card"><h3 style="margin:0 0 6px;font-size:16px">${esc(g)}</h3>
           ${list.map((r) => `<div class="duty-row"><b class="muted">${esc(r.role)}</b><span>${esc(r.owner)}</span></div>`).join("")}</div>`).join("")}</div>`),
-        section("roles", "조직과 역할", mine(tabs.roles), cards("team", ["할 일", "담당", "상태"], (r) =>
-          `<tr><td>${esc(r.detail)}${small(join(r.role, r.when))}</td><td>${esc(r.owner)}${small(r.helpers)}</td><td>${sheetBadge(r.status)}</td></tr>`)),
+        section("roles", "조직과 역할", mine(tabs.roles), (rows) => `<p class="lead">리더를 정하지 않은 일이 ${tabs.roles.filter((r) => !r.owner && r.status !== "해당없음").length}개 있어요.</p>
+          <p style="margin:0 0 12px"><a class="btn" href="../roles/">담당 지정하기</a></p>${cards("team", ["할 일", "리더와 팀원", "상태와 마감"], (r) =>
+          `<tr><td>${esc(r.detail)}${small(r.role)}</td><td>${r.owner ? esc(r.owner) : `<span class="muted">리더 미정</span>`}${small(r.helpers && `팀원 ${r.helpers}`)}</td><td>${sheetBadge(r.status)}${dueHtml(r)}</td></tr>`)(rows)}`),
         section("supplies", "준비물품", mine(tabs.supplies), cards("group", ["물품", "담당", "상태"], (r) =>
           `<tr><td>${esc(r.item)}${r.count ? ` <b>${esc(r.count)}</b>` : ""}${small(join(r.source, r.program, r.box, r.place, r.note))}</td><td>${esc(r.owner)}</td><td>${sheetBadge(r.status)}${sheetBadge(r.check)}</td></tr>`)),
         section("sound", "음향", mine(tabs.sound), (rows) => `<div class="card">${table(["장비", "담당", "이동"], rows.map((r) =>
