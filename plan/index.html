@@ -12,7 +12,7 @@
     <nav class="nav"><a href="../programs/">프로그램 일정</a><a href="../roles/">담당 지정</a><a href="../print/#plan">출력물</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>일자별 타임스케줄</h1>
-      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 담당과 역할을 정해요.</p>
+      <p class="muted">받은 비밀번호로 열어요. 리더는 담당인 프로그램 시간을 정할 수 있어요.</p>
       <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
   </main>
@@ -25,6 +25,7 @@
     import { PRINTS } from "../assets/prints.js";
     import { makePdf } from "../assets/pdf.js";
     import { lockPage } from "../assets/lock.js";
+    import { ownsProgram } from "../assets/who.js";
 
     const app = document.getElementById("app");
     const camp = await loadCamp("..", { wait: true });
@@ -36,21 +37,25 @@
     addEventListener("beforeunload", (e) => { if (edits.size) e.preventDefault(); });
 
     const shown = () => planView(t, days, edits);
+    // 관리자는 모든 칸, 리더는 담당인 프로그램의 시간만 정한다
+    const ownId = (id) => ownsProgram(t.who, t.programs.find((p) => p.id === id));
+    const ownRow = (r) => t.canEdit || [r.id, ...(r.extra || [])].some(ownId);
+    const between = (d, from, to) => d.rows.filter((r) => r.time >= from && r.end <= to).some(ownRow);
     const faint = (v) => (v.draft ? "draft" : "");
 
     /* ---------- 전체 표: 시트와 같은 모양 ---------- */
     function tableHtml(d) {
-      const { main, lines } = mergeDay(d), edit = t.canEdit;
-      const press = (attrs, label) => (edit ? `${attrs} tabindex="0" role="button" aria-label="${esc(label)}"` : "");
+      const { main, lines } = mergeDay(d);
+      const press = (edit, attrs, label) => (edit ? `${attrs} tabindex="0" role="button" aria-label="${esc(label)}"` : "");
       return `<div class="sheet-wrap" tabindex="-1"><table class="sheet"><thead>
         <tr><th class="c-time">시간</th><th class="c-title">프로그램</th><th class="c-owner">담당자</th><th class="c-detail">세부 항목</th><th class="c-place">장소</th>${d.names.map((n) => `<th class="c-who ${d.groups[n] ? "lead" : ""}">${esc(n)}</th>`).join("")}</tr>
         <tr class="group-row"><th class="c-time">${d.d + 1}일차</th><th class="c-title">${esc(d.label)}</th><th colspan="3"></th>${groupCells(d).map((g) => `<th colspan="${g.cols}">${esc(g.text)}</th>`).join("")}</tr></thead>
-        <tbody>${d.rows.map((r, i) => { const open = press(`data-program="${esc(r.id)}"`, `${r.title} 담당과 내용 고치기`), span = `rowspan="${main[i]}"`;
+        <tbody>${d.rows.map((r, i) => { const open = press(ownId(r.id), `data-program="${esc(r.id)}"`, `${r.title} 담당과 내용 고치기`), span = `rowspan="${main[i]}"`;
           return `<tr class="${main[i] ? "first" : ""}"><th class="c-time" scope="row">${r.time}<small>~${r.end}</small></th>
             ${main[i] ? `<td class="c-title ${rowKind(r)}" ${span} ${open}><b>${esc(r.title)}</b>${r.item.sub ? `<small>${esc(r.item.sub)}</small>` : ""}${r.state === "제안" ? `<small class="muted">제안</small>` : ""}</td><td class="c-owner ${faint(r.owner)}" ${span} ${open}>${esc(r.owner.text) || `<span class="pending">미정</span>`}</td>` : ""}
             <td class="c-detail pre">${esc(r.detail)}</td>
             ${main[i] ? `<td class="c-place ${faint(r.place)}" ${span}>${esc(r.place.text)}</td>` : ""}
-            ${lines[i].map((c) => `<td class="k-${cellKind(c.text) || "none"} ${faint(c)} ${c.changed ? "changed" : ""} ${c.clash ? "clash" : ""} ${!c.text && c.unknown ? "unknown" : ""}" rowspan="${c.rows}" colspan="${c.cols}" ${c.off ? "" : press(`data-cell="${i}|${c.rows}|${c.col}|${c.cols}"`, `${r.time} ${c.names.join(", ")} ${c.text || "비어 있음"}`)}>${c.off ? `<small>불참</small>` : `<span>${esc(c.text)}</span>`}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>`;
+            ${lines[i].map((c) => `<td class="k-${cellKind(c.text) || "none"} ${faint(c)} ${c.changed ? "changed" : ""} ${c.clash ? "clash" : ""} ${!c.text && c.unknown ? "unknown" : ""}" rowspan="${c.rows}" colspan="${c.cols}" ${c.off ? "" : press(d.rows.slice(i, i + c.rows).some(ownRow), `data-cell="${i}|${c.rows}|${c.col}|${c.cols}"`, `${r.time} ${c.names.join(", ")} ${c.text || "비어 있음"}`)}>${c.off ? `<small>불참</small>` : `<span>${esc(c.text)}</span>`}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>`;
     }
 
     /* ---------- 시간순: 프로그램마다 누가 무엇을 하는지 ---------- */
@@ -69,13 +74,13 @@
           });
         });
         const detail = b.rows.map((r) => r.detail).filter(Boolean).join("\n"), part = (x) => (x.time === first.time && x.end === end ? "" : `${x.time}~${x.end}`);
-        const line = (x, body, cls) => (t.canEdit ? `<button type="button" class="duty-line ${cls}" data-duty="${x.time}|${x.end}|${esc(x.names.join(","))}|${esc(x.text)}">${body}</button>` : `<div class="duty-line ${cls}">${body}</div>`);
+        const line = (x, body, cls) => (between(d, x.time, x.end) ? `<button type="button" class="duty-line ${cls}" data-duty="${x.time}|${x.end}|${esc(x.names.join(","))}|${esc(x.text)}">${body}</button>` : `<div class="duty-line ${cls}">${body}</div>`);
         return `<div class="card slot" id="s-${esc(b.id)}"><div class="slot-head"><span class="muted">${first.time}~${end}</span><b>${esc(first.title)}</b>${first.state === "확정" ? "" : `<span class="badge">${esc(first.state || "")}</span>`}
             <span class="muted">담당 <span class="${faint(first.owner)}">${esc(first.owner.text) || "미정"}</span> · 장소 <span class="${faint(first.place)}">${esc(first.place.text) || "미정"}</span></span></div>
           ${detail ? `<details><summary>세부 항목</summary><p class="pre">${esc(detail)}</p></details>` : ""}
           ${[...duties.values()].sort((x, y) => x.time.localeCompare(y.time)).map((x) => line({ ...x, text: x.v.text }, `<span class="dot k-${cellKind(x.v.text) || "none"}"></span><b class="${faint(x.v)}">${esc(x.v.text)}</b> <span>${x.names.map(esc).join(", ")}</span>${part(x) ? ` <small>${part(x)}</small>` : ""}`, "")).join("")}
           ${empty.length ? line({ time: first.time, end, names: empty, text: "" }, `<span class="muted">안 정한 분 ${empty.length}명: ${empty.map(esc).join(", ")}</span>`, "") : ""}
-          ${t.canEdit ? `<p class="slot-end"><button class="btn" type="button" data-program="${esc(b.id)}">담당과 내용</button><button class="btn" type="button" data-duty="${first.time}|${end}||">+ 역할 넣기</button></p>` : ""}</div>`;
+          ${ownRow(first) ? `<p class="slot-end">${ownId(b.id) ? `<button class="btn" type="button" data-program="${esc(b.id)}">${t.canEdit ? "담당과 내용" : "내용"}</button>` : ""}<button class="btn" type="button" data-duty="${first.time}|${end}||">+ 역할 넣기</button></p>` : ""}</div>`;
       }).join("");
     }
 
@@ -85,7 +90,7 @@
       return `<div class="field"><label for="who">선생님</label><select class="input" id="who"><option value="">이름 고르기</option>${names.map((n) => `<option ${n === who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
         ${!who ? `<div class="card muted">이름을 고르면 그날 할 일만 시간 순서로 보여 드려요.</div>` : !list.length ? `<div class="card muted">${esc(who)} 선생님은 이날 오지 않아요.</div>`
         : `<div class="card">${list.map((x) => { const body = `<span class="muted">${x.time}~${x.end}</span><span><b class="${faint(x.cell)}">${esc(x.cell.text || "아직 안 정함")}</b><small>${esc(x.title)}${x.place.text ? ` · ${esc(x.place.text)}` : ""}</small></span>`;
-          return t.canEdit && !x.cell.off ? `<button type="button" class="my-line" data-duty="${x.time}|${x.end}|${esc(who)}|${esc(x.cell.text)}">${body}</button>` : `<div class="my-line ${x.cell.off ? "muted" : ""}">${body}</div>`; }).join("")}</div>`}`;
+          return between(d, x.time, x.end) && !x.cell.off ? `<button type="button" class="my-line" data-duty="${x.time}|${x.end}|${esc(who)}|${esc(x.cell.text)}">${body}</button>` : `<div class="my-line ${x.cell.off ? "muted" : ""}">${body}</div>`; }).join("")}</div>`}`;
     }
 
     function draw() {
@@ -93,7 +98,7 @@
       const drafts = draftEdits(all), fill = drafts.edits.length + drafts.programs.length;
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">일자별 타임스케줄</h1>
-          <p class="muted" style="margin:0">${t.canEdit ? "칸을 누르면 그 시간의 선생님과 역할을 정하고, 프로그램을 누르면 담당과 내용을 고쳐요. 저장하면 구글 시트의 일차별 액션플랜 탭도 같은 모양으로 바뀌어요." : "시간대별 프로그램과 선생님 역할이에요. 정하려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
+          <p class="muted" style="margin:0">${t.canEdit ? "칸을 누르면 그 시간의 선생님과 역할을 정하고, 프로그램을 누르면 담당과 내용을 고쳐요. 저장하면 구글 시트의 일차별 액션플랜 탭도 같은 모양으로 바뀌어요." : "시간대별 프로그램과 선생님 역할이에요. 내가 담당인 프로그램 시간의 칸은 눌러서 정할 수 있어요."}</p></div>
         ${camp.live ? "" : `<div class="notice-box">최신 일정을 받지 못해 지난 내용으로 보여 드려요.</div>`}
         <div class="plan-bar"><div class="tabs">${all.map((x, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${esc(x.label)} <small>${c.percent(c.days[i])}%</small></button>`).join("")}</div>
           <div class="tabs">${Object.entries(VIEWS).map(([k, l]) => `<button class="tab" type="button" data-view="${k}" aria-selected="${k === view}">${l}</button>`).join("")}</div>
@@ -104,8 +109,8 @@
         ${view === "table" ? `<p class="muted legend"><span class="dot k-task"></span>맡은 일 <span class="dot k-team"></span>찬양·방송 <span class="dot k-off"></span>불참 <span class="draft">흐린 글씨</span>는 아직 정하지 않은 초안${d.away.length ? ` · 이날 오지 않는 분: ${d.away.map(esc).join(", ")}` : ""}</p>` : ""}
         <section><h2>정할 것 <span class="muted">${c.issues.length}</span></h2>
           ${kinds.map((k) => { const list = c.issues.filter((i) => i.kind === k);
-            return `<details class="card group" ${k === "참석과 어긋남" ? "open" : ""}><summary>${{ 담당자: "담당자가 없는 프로그램", 장소: "장소가 없는 프로그램" }[k] || k} ${list.length}</summary>${list.map((i) => `<div class="prayer">${i.day ? `<b>${esc(i.day)}</b>` : ""}${i.id && t.canEdit ? `<button type="button" class="link" data-program="${esc(i.id)}">${esc(i.text)}</button>` : esc(i.text)}</div>`).join("")}</details>`; }).join("") || `<div class="card muted">모두 정했어요.</div>`}</section>
-        ${t.canEdit && edits.size ? `<div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${edits.size}칸 저장 전</span><button class="btn" id="undo" type="button">되돌리기</button><button class="btn primary" id="save" type="button">저장</button></div></div>` : ""}`;
+            return `<details class="card group" ${k === "참석과 어긋남" ? "open" : ""}><summary>${{ 담당자: "담당자가 없는 프로그램", 장소: "장소가 없는 프로그램" }[k] || k} ${list.length}</summary>${list.map((i) => `<div class="prayer">${i.day ? `<b>${esc(i.day)}</b>` : ""}${i.id && ownId(i.id) ? `<button type="button" class="link" data-program="${esc(i.id)}">${esc(i.text)}</button>` : esc(i.text)}</div>`).join("")}</details>`; }).join("") || `<div class="card muted">모두 정했어요.</div>`}</section>
+        ${edits.size ? `<div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${edits.size}칸 저장 전</span><button class="btn" id="undo" type="button">되돌리기</button><button class="btn primary" id="save" type="button">저장</button></div></div>` : ""}`;
       const wrap = document.querySelector(".sheet-wrap"); if (wrap) { wrap.scrollLeft = left; wrap.scrollTop = top; }
     }
     const redraw = (note = "", bad = "") => { message = note; error = bad; const y = scrollY; draw(); scrollTo({ top: y, behavior: "instant" }); };
@@ -128,18 +133,18 @@
       let picked = new Set(names), a = Math.max(0, d.rows.findIndex((r) => r.time === from)), z = Math.max(a, d.rows.findIndex((r) => r.end === to));
       const used = [...new Set(d.rows.flatMap((r) => r.cells.filter((c) => c.text && !c.off && !c.draft).map((c) => c.text)))].filter((x) => !QUICK.includes(x)).slice(0, 12);
       const box = dialog(`<h2>역할 정하기</h2><p class="muted" id="r-about" style="margin:0 0 10px"></p>
-        <div class="two"><div class="field"><label for="r-from">시작</label><select class="input" id="r-from">${d.rows.map((r, i) => `<option value="${i}">${r.time} ${esc(r.title)}</option>`).join("")}</select></div>
+        <div class="two"><div class="field"><label for="r-from">시작</label><select class="input" id="r-from">${d.rows.map((r, i) => `<option value="${i}" ${ownRow(r) ? "" : "disabled"}>${r.time} ${esc(r.title)}</option>`).join("")}</select></div>
           <div class="field"><label for="r-to">끝</label><select class="input" id="r-to"></select></div></div>
         <div class="field"><label for="r-text">역할</label><input class="input" id="r-text" maxlength="100" autocomplete="off" placeholder="예: 방 진행, 식당 안내" value="${esc(text)}">
           <div class="tags" style="margin-top:8px">${[...QUICK, ...used].map((q) => `<button type="button" class="tag person" data-quick="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>
         <div class="who-head"><b>선생님 <span class="muted" id="r-count"></span></b><button type="button" class="link" id="r-all"></button></div><div class="tags" id="r-who" style="margin-top:8px"></div>
         <div id="r-warn"></div>
         <div class="ask-end"><button type="button" class="btn" data-close>닫기</button><button type="button" class="btn" id="r-clear">비우기</button><button type="button" class="btn primary" id="r-put">넣기</button></div>`);
-      const $ = (id) => box.querySelector(`#${id}`), rows = () => d.rows.slice(a, z + 1);
+      const $ = (id) => box.querySelector(`#${id}`), rows = () => d.rows.slice(a, z + 1).filter(ownRow);
       const at = (name) => d.names.indexOf(name), free = (name) => rows().filter((r) => !r.cells[at(name)].off);
       function paint() {
         $("r-from").value = a;
-        $("r-to").innerHTML = d.rows.map((r, i) => (i < a ? "" : `<option value="${i}" ${i === z ? "selected" : ""}>${r.end}</option>`)).join("");
+        $("r-to").innerHTML = d.rows.map((r, i) => (i < a ? "" : `<option value="${i}" ${ownRow(r) ? "" : "disabled"} ${i === z ? "selected" : ""}>${r.end}</option>`)).join("");
         $("r-about").textContent = `${d.label} ${[...new Set(rows().map((r) => r.title))].join(", ")}`;
         $("r-who").innerHTML = d.names.map((n) => { const f = free(n).length, now = [...new Set(free(n).map((r) => r.cells[at(n)]).filter((c) => c.text && !c.draft).map((c) => c.text))];
           if (!f) picked.delete(n);
@@ -180,16 +185,17 @@
     /* ---------- 프로그램의 담당과 내용 ---------- */
     function askProgram(id) {
       const p = t.programs.find((x) => x.id === id);
-      if (!p) return;
+      if (!p || !ownId(id)) return;
+      const lock = t.canEdit ? "" : "disabled";
       const n = days.findIndex((x) => x.date === p.date), slots = [...new Set(t.plan[n].rows.filter((r) => r.id === id || r.extra.includes(id)).map((r) => slotOf(n, r.time)))];
       const inner = t.programs.filter((x) => x.id !== id && t.plan[n].rows.some((r) => r.id === id && r.extra.includes(x.id)));
       const guess = shown()[n].rows.find((r) => r.id === id)?.owner, box = dialog(`<h2>${esc(p.title)}</h2><p class="muted" style="margin:0 0 10px">${esc(days[n].label)} ${p.start}~${p.end}</p>
-        <form><div class="field"><label for="p-owner">담당자</label><input class="input" id="p-owner" autocomplete="off" value="${esc(p.owner)}" placeholder="${guess?.draft ? `초안: ${esc(guess.text)}` : "이름을 누르거나 직접 적기"}"><div class="tags" id="p-who" style="margin-top:8px"></div></div>
+        <form><div class="field"><label for="p-owner">담당자</label><input class="input" id="p-owner" ${lock} autocomplete="off" value="${esc(p.owner)}" placeholder="${guess?.draft ? `초안: ${esc(guess.text)}` : "이름을 누르거나 직접 적기"}"><div class="tags" id="p-who" style="margin-top:8px" ${lock ? "hidden" : ""}></div></div>
         <div class="two"><div class="field"><label for="p-place">장소</label><input class="input" id="p-place" value="${esc(p.place)}"></div>
-          <div class="field"><label for="p-state">상태</label><select class="input" id="p-state">${STATES.filter((s) => s !== "뺌").map((s) => `<option ${s === p.state ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>
+          <div class="field"><label for="p-state">상태</label><select class="input" id="p-state" ${lock}>${STATES.filter((s) => s !== "뺌").map((s) => `<option ${s === p.state ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>
         <div class="field"><label for="p-flow">세부 항목</label><p class="muted" style="margin:0 0 6px">한 줄에 "10분 | 할 일"처럼 적으면 시각을 계산해 표에 넣어요.</p><textarea class="input" id="p-flow" rows="6">${esc(p.flow)}</textarea><p class="muted" id="p-sum" style="margin:6px 0 0"></p></div>
         ${inner.length ? `<p class="muted">이 시간 안의 선생님 순서: ${inner.map((x) => `<button type="button" class="link" data-inner="${esc(x.id)}">${x.start} ${esc(x.title)}</button>`).join(", ")}</p>` : ""}
-        <p><a href="../programs/#${esc(id)}">시각, 이름, 진행 방법까지 모두 고치기</a></p>
+        <p><a href="../programs/#${esc(id)}">${lock ? "진행 방법과 준비물도 고치기" : "시각, 이름, 진행 방법까지 모두 고치기"}</a></p>
         <p class="error" role="alert"></p><div class="ask-end"><button type="button" class="btn" data-close>닫기</button><button type="submit" class="btn primary">저장</button></div></form>`);
       const $ = (k) => box.querySelector(`#p-${k}`), paint = () => { $("who").innerHTML = namePicker(t.people.staff, $("owner").value, slots); };
       const sum = () => { const f = flowOf({ ...p, flow: $("flow").value }), len = minutes(p.end || p.start) - minutes(p.start); $("sum").textContent = `${STATE_NOTE[$("state").value]}.${f.total ? ` 세부 항목 ${f.total}분 / 프로그램 ${len}분${f.total === len ? "" : " (맞춰 주세요)"}` : ""}`; };
@@ -228,12 +234,12 @@
       const x = b.dataset;
       if (x.day) { day = +x.day; redraw(); document.querySelector(".sheet-wrap")?.scrollTo(0, 0); }
       else if (x.view) { view = x.view; redraw(); }
-      else if (x.cell && t.canEdit) { const d = shown()[day], [i, n, c, w] = x.cell.split("|").map(Number), cell = d.rows[i].cells[c];
+      else if (x.cell) { const d = shown()[day], [i, n, c, w] = x.cell.split("|").map(Number), cell = d.rows[i].cells[c];
         // 여러 명이 합쳐진 칸은 누른 자리 위에 이름이 있는 선생님만 고른다. 자판으로 열면 모두 고른다
         const heads = [...document.querySelectorAll(".sheet th.c-who")].slice(c, c + w), one = e.detail ? heads.findIndex((h) => e.clientX < h.getBoundingClientRect().right) : -1;
         askRole(d.rows[i].time, d.rows[i + n - 1].end, one >= 0 ? [d.names[c + one]] : d.names.slice(c, c + w), cell.text); }
-      else if (x.duty !== undefined && t.canEdit) { const [from, to, names, ...text] = x.duty.split("|"); askRole(from, to, names ? names.split(",") : [], text.join("|")); }
-      else if (x.program && t.canEdit) askProgram(x.program);
+      else if (x.duty !== undefined) { const [from, to, names, ...text] = x.duty.split("|"); askRole(from, to, names ? names.split(",") : [], text.join("|")); }
+      else if (x.program) askProgram(x.program);
       else if (x.pdf) {
         if (edits.size) { redraw("", "저장하지 않은 칸이 있어요. 먼저 저장한 뒤 출력해 주세요."); return; }
         const old = b.textContent, label = x.pdf === "day" ? days[day].label : "3일";
