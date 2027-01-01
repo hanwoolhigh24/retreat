@@ -19,6 +19,7 @@
 
   <script type="module">
     import { callServer, esc } from "../assets/common.js";
+    import { LABELS } from "../assets/slots.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
@@ -79,8 +80,8 @@
         return rows.length ? `<p class="muted">${title} ${rows.length}명</p><div class="tags">${rows.map((p) => {
           const others = rolesOf(s, p).filter((r) => r !== role);
           const on = chosen.some((n) => find(n) === p);
-          return `<button type="button" class="tag person" data-pick="${esc(p.label)}" aria-pressed="${on}">${esc(p.label)}${p.kind === "교역자" || others.length ? ` <small>${esc([p.kind === "교역자" ? "교역자" : "", ...others].filter(Boolean).join(", "))}</small>` : ""}</button>`;
-        }).join("")}</div>` : "";
+          return `<button type="button" class="tag person" data-pick="${esc(p.label)}" aria-pressed="${on}" ${mark === "×" && !on && p.kind !== "학생" ? "disabled" : ""}>${esc(p.label)}${p.kind === "교역자" || others.length ? ` <small>${esc([p.kind === "교역자" ? "교역자" : "", ...others].filter(Boolean).join(", "))}</small>` : ""}</button>`;
+        }).join("")}</div>${mark === "×" && group === "선생님" ? `<p class="why">${LABELS[s.slot]}에 오지 않는다고 답해서 고를 수 없어요.</p>` : ""}` : "";
       };
       return `<div class="picker"><div class="tabs">${Object.keys(GROUPS).map((g) => `<button class="tab" type="button" data-group="${g}" aria-selected="${g === group}">${g} ${data.people.filter(GROUPS[g]).length}</button>`).join("")}</div>
         ${part("참석", "●")}${part("아직 모름", "")}${part("불참", "×")}${list.length ? "" : `<p class="muted">아직 명단이 없어요.</p>`}</div>`;
