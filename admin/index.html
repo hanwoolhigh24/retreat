@@ -47,6 +47,7 @@
       { key: "fee", title: "회비와 계좌", of: [text("amount", "회비"), text("bank", "은행"), text("account", "계좌번호"), text("holder", "예금주"), area("memo", "입금 안내"), area("policy", "회비 안내")] },
       { key: "contacts", title: "문의 연락처", of: list("", "", [text("role", "역할"), text("name", "이름"), text("phone", "전화번호")], "연락처") },
       { key: "packing", title: "준비물", of: list("", "", text("", "준비물"), "준비물") },
+      { key: "banned", title: "금지물품", of: list("", "", text("", "금지물품"), "금지물품") },
       { key: "packingNote", title: "금지물품 안내 문구", of: area("", "금지물품 아래에 나오는 문구") },
       { key: "scheduleNote", title: "일정 안내 문구", of: area("", "일정 위에 나오는 문구") },
       { key: "schedule", title: "일정", of: list("", "", [text("label", "날짜 이름"), { key: "date", label: "날짜", type: "date" }, list("items", "순서", [text("time", "시간"), text("title", "내용")], "순서")], "날짜") },
@@ -161,6 +162,8 @@
           <p class="muted" style="margin:10px 0 0">이 링크를 가진 사람은 답을 보고 고칠 수 있어요. 담당 교역자에게만 보내 주세요. 답은 <a href="../teacher/#pastor">교사용 페이지</a>에 모여요.</p></div></section>
         <section><h2>방 배정</h2><div class="card switch-row"><b>이삭의 집</b><a class="btn" href="../rooms/">배정하기</a></div></section>
         <section><h2>예배 담당과 콘티</h2><div class="card switch-row"><b>예배 4번</b><a class="btn" href="../worship/">배정하기</a></div></section>
+        <section><h2>예배 담당 입력 링크</h2><div class="card"><div class="switch-row"><b>부장, 찬양팀 리더용</b><span><a class="btn" id="duty-open" target="_blank" rel="noopener">열기</a> <button class="btn" id="duty-copy" type="button">링크 복사</button></span></div>
+          <p class="muted" style="margin:10px 0 0">이 링크를 가진 사람은 비밀번호 없이 예배 담당자를 보고 고칠 수 있어요.</p></div></section>
         <section id="public"><h2>누구나 보는 내용</h2><p class="lead">학생 이름이나 연락처 같은 개인정보는 적지 마세요.</p></section>
         <section id="teachers"><h2>교사만 보는 내용</h2><p class="lead">역할, 물품, 음향, 불침번은 구글 시트에서 고쳐요.</p></section>`;
       const put = (id, sections) => sections.forEach((s) => {
@@ -189,6 +192,9 @@
       const link = new URL(`../pastor/#${server.pastorKey}`, location.href).href;
       document.getElementById("ask-open").href = link;
       document.getElementById("ask-copy").onclick = (e) => copyText(link, e.currentTarget);
+      const duty = new URL(`../duty/#${server.dutyKey}`, location.href).href;
+      document.getElementById("duty-open").href = duty;
+      document.getElementById("duty-copy").onclick = (e) => copyText(duty, e.currentTarget);
       const replies = Object.values(server.content.pastor?.value || {}).filter(answered).length;
       document.getElementById("ask-state").textContent = replies ? `${total}개 중 ${replies}개 답함` : "아직 답이 없어요";
       jump();
