@@ -141,6 +141,45 @@
       "아직 정하지 않았어요"
      ],
      "more": "섭외한다면 성함, 맡을 순서, 섭외 담당자, 언제까지 연락할지 적어 주세요."
+    },
+    {
+     "id": "prayerTopics",
+     "label": "수련회를 위한 기도제목을 적어 주세요.",
+     "hint": "지금 안내 페이지에 나오는 기도제목이에요. 고칠 것만 고쳐 주세요. 비워 두면 지금 내용이 그대로 나와요. 학생 이름은 적지 마세요.",
+     "type": "fields",
+     "fields": [
+      {
+       "key": "student",
+       "label": "학생",
+       "long": true
+      },
+      {
+       "key": "teacher",
+       "label": "교사",
+       "long": true
+      },
+      {
+       "key": "parent",
+       "label": "부모",
+       "long": true
+      },
+      {
+       "key": "pastor",
+       "label": "교역자",
+       "long": true
+      },
+      {
+       "key": "ready",
+       "label": "준비",
+       "long": true
+      },
+      {
+       "key": "env",
+       "label": "환경",
+       "long": true
+      }
+     ],
+     "public": true
     }
    ]
   },
@@ -174,14 +213,9 @@
     },
     {
      "id": "prayers",
-     "label": "수련회를 위한 기도제목과 기도 스케줄을 적어 주세요.",
+     "label": "수련회를 위한 기도 스케줄을 적어 주세요.",
      "type": "fields",
      "fields": [
-      {
-       "key": "topics",
-       "label": "기도제목 (학생, 교사, 부모, 준비 과정)",
-       "long": true
-      },
       {
        "key": "schedule",
        "label": "기도 스케줄 (언제부터, 어느 요일 몇 시, 어디서, 누가)",
