@@ -13,6 +13,8 @@
       <a class="brand" href="../" id="brand">수련회 한눈에</a>
       <nav class="nav" id="nav" hidden>
         <a href="#counts">신청·참석</a>
+        <a href="#plan">액션플랜</a>
+        <a href="../print/">출력물</a>
         <a href="#briefing">브리핑</a>
         <a href="#timeline">타임라인</a>
         <a href="#programs">프로그램</a>
@@ -46,6 +48,7 @@
     import { loadCamp, callServer, esc, daysUntil } from "../assets/common.js";
     import { answersHtml } from "../assets/questions.js";
     import { taskState, programs } from "../assets/progress.js";
+    import { checkPlan } from "../assets/plan.js";
     import { attendTable } from "../assets/attend-table.js";
     import { planHtml, FLOOR_NAMES, LEGEND, headcount } from "../assets/floorplan.js";
 
@@ -80,8 +83,45 @@
     const fmt = (d) => { const x = new Date(d + "T00:00:00"); return `${x.getMonth() + 1}/${x.getDate()}(${"일월화수목금토"[x.getDay()]})`; };
 
     // 눌러서 펼치는 참석 명단
-    const nameList = (title, people, none, options) => `<details class="card group"><summary>${title} ${people.length}명</summary>
+    const nameList = (id, title, people, none, options) => `<details class="card group" id="${id}"><summary>${title} ${people.length}명</summary>
       ${people.length ? `${attendTable(people, options)}<p class="muted" style="margin:8px 0 0">● 참석, × 안 함, – 미정</p>` : `<p class="muted">${none}</p>`}</details>`;
+
+    const pdfLink = (id) => `<a class="btn" href="../print/#${id}">PDF로 받기</a>`;
+
+    /* ---------- 중요 알림. 담당을 맡은 시간에 오지 않는 선생님이 생기면 한 줄씩 쌓인다 ---------- */
+    let admin = false, password = "";
+    function renderAlerts(list, error = "") {
+      const box = document.getElementById("alerts");
+      if (!box) return;
+      box.innerHTML = !list.length ? "" : `<div class="alerts" role="alert"><h2>중요 알림 ${list.length}</h2>
+        ${list.map((a) => `<div class="alert-row"><div>${esc(a.text)}<small>${esc(a.at.slice(5, 16))}${a.live ? "" : " · 지금은 겹치지 않아요"}</small></div>${admin ? `<button class="btn" type="button" data-done="${a.row}">해결</button>` : ""}</div>`).join("")}
+        ${admin ? "" : `<small>담당을 바꾼 뒤 관리자가 [해결]을 누르면 사라져요.</small>`}<p class="error" style="margin:0;min-height:0">${esc(error)}</p></div>`;
+      box.onclick = async (e) => {
+        const b = e.target.closest("[data-done]");
+        if (!b) return;
+        b.disabled = true; b.textContent = "처리 중…";
+        try { renderAlerts((await callServer(endpoint, { action: "alertDone", password, row: +b.dataset.done, text: list.find((a) => a.row === +b.dataset.done).text })).alerts); }
+        catch (err) { renderAlerts(list, err.message); }
+      };
+    }
+    // 화면을 켜 두면 2분마다, 다른 앱에서 돌아오면 바로 새 알림을 받는다
+    let alertTimer;
+    async function watchAlerts() {
+      clearTimeout(alertTimer);
+      if (document.hidden) return;
+      try { renderAlerts((await callServer(endpoint, { action: "alerts", password })).alerts); } catch { /* 다음 차례에 다시 받는다 */ }
+      alertTimer = setTimeout(watchAlerts, 120000);
+    }
+
+    /* ---------- 액션플랜이 얼마나 찼는지와 남은 일 ---------- */
+    function renderPlan(t) {
+      const c = checkPlan(t, camp.schedule), n = (k) => c.issues.filter((i) => i.kind === k);
+      document.getElementById("plan").innerHTML = `<h2>액션플랜</h2><p class="lead">시트의 일차별 액션플랜이 다 차면 프로그램 준비가 끝나요.</p>
+        <div class="card">${c.days.map((d) => `<div>${esc(d.label)} <b>${d.made ? `${c.percent(d)}%` : "시작 전"}</b><div class="bar"><i style="width:${c.percent(d)}%"></i></div></div>`).join("")}
+          ${n("일정").map((i) => `<div class="prayer"><b>${esc(i.day)}</b>${esc(i.text)}</div>`).join("")}
+          <p class="muted" style="margin:10px 0">${["담당자", "장소", "참석과 어긋남", "시트"].filter((k) => n(k).length).map((k) => `${{ 담당자: "담당자 없음", 장소: "장소 없음", 시트: "시트에서 고칠 것" }[k] || k} ${n(k).length}`).join(" · ")}</p>
+          <a class="btn primary" href="../plan/">액션플랜 보고 채우기</a> ${pdfLink("plan")}</div>`;
+    }
 
     /* ---------- 조편성. 조와 이름은 시트에서 정하고, 학년·성별·참석·숙소는 자동으로 붙는다 ---------- */
     const GROUP_DAYS = [["11일", ["d1am", "d1pm", "d1ev"]], ["12일", ["d2am", "d2pm", "d2ev"]], ["13일", ["d3am"]]];
@@ -102,7 +142,7 @@
       return `<h2>조편성</h2><p class="lead">조와 이름은 시트의 조편성 탭에서 정해요. 참석과 숙소는 자동으로 따라와요.</p>
         ${cards ? `${cards}<p class="muted" style="margin:8px 0 0">하루에 오전, 오후, 저녁 순서예요. ● 참석, × 불참, – 미정</p>` : `<div class="card muted">아직 조를 정하지 않았어요.</div>`}
         ${waiting.length ? `<details class="card group"><summary>아직 조가 없는 학생 ${waiting.length}명</summary><p>${waiting.map((p) => `${esc(p.name)} <span class="muted">${esc(join(p.grade && `고${p.grade}`, p.gender))}</span>`).join(", ")}</p></details>` : ""}
-        ${sheetUrl ? `<p style="margin:12px 0 0"><a class="btn" href="${esc(sheetUrl)}" target="_blank" rel="noopener">구글 시트 열기</a></p>` : ""}`;
+        ${sheetUrl ? `<p style="margin:12px 0 0"><a class="btn" href="${esc(sheetUrl)}" target="_blank" rel="noopener">구글 시트 열기</a> ${cards ? pdfLink("groups") : ""}</p>` : ""}`;
     }
 
     /* ---------- 타임라인과 프로그램별 준비. 안내 페이지의 새 내용이 오면 다시 그린다 ---------- */
@@ -133,7 +173,11 @@
           <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}</p>
         </div>
 
-        ${t.warnings.length ? `<div class="notice-box">${t.warnings.map(esc).join("<br>")}</div>` : ""}
+        <div id="alerts"></div>
+        <div class="quick-links"><a class="btn" href="../register/">학생 참가 신청서</a><a class="btn" href="../attend/">선생님 참석 접수</a>
+          ${t.people ? `<a class="btn" href="#students">학생 신청 현황</a><a class="btn" href="#staff">선생님 참석 현황</a>` : ""}<a class="btn" href="../roles/">담당 지정</a><a class="btn" href="../print/">출력물 PDF</a></div>
+
+        ${t.warnings.length ? `<div class="notice-box" style="margin-top:16px">${t.warnings.map(esc).join("<br>")}</div>` : ""}
 
         ${t.counts ? `<section id="counts">
           <h2>신청과 참석 현황</h2>
@@ -143,11 +187,13 @@
             <table><thead><tr><th>시간</th><th>학생</th><th>선생님</th><th>합계</th></tr></thead><tbody>${t.counts.slots.map((x) => `<tr><td>${esc(x.label)}</td><td>${x.n}</td><td>${x.staff}${x.unknown ? ` <span class="muted">(미정 ${x.unknown})</span>` : ""}</td><td><b>${x.n + x.staff}</b></td></tr>`).join("")}</tbody></table>
             <p class="muted" style="margin:10px 0 0">선생님 ${t.counts.staff.total}명 가운데 ${t.counts.staff.answered}명이 참석 여부를 적었어요. 담당 교역자도 선생님 수에 들어 있어요.</p>
             ${t.counts.staff.waiting?.length ? `<details style="margin-top:12px"><summary>아직 답하지 않은 선생님 ${t.counts.staff.waiting.length}명</summary><p>${t.counts.staff.waiting.map(esc).join(", ")}</p></details>` : ""}
-            <p style="margin:12px 0 0"><a class="btn" href="../attend/">선생님 참석 적기</a></p>
+            <p style="margin:12px 0 0"><a class="btn" href="../attend/">선생님 참석 적기</a> <a class="btn" href="../register/">학생 참가 신청서</a></p>
           </div>
-          ${t.people ? `${nameList("학생 신청 명단", t.people.students.map((p) => ({ ...p, sub: [p.grade && `고${p.grade}`, p.gender].filter(Boolean).join(" ") })), "아직 신청한 학생이 없어요.", { nights: false })}
-          ${nameList("선생님 참석 명단", t.people.staff.filter((p) => Object.values(p.answers).some(Boolean)), "아직 답한 선생님이 없어요.")}` : ""}
+          ${t.people ? `${nameList("students", "학생 신청 명단", t.people.students.map((p) => ({ ...p, sub: [p.grade && `고${p.grade}`, p.gender].filter(Boolean).join(" ") })), "아직 신청한 학생이 없어요.", { nights: false })}
+          ${nameList("staff", "선생님 참석 명단", t.people.staff.filter((p) => Object.values(p.answers).some(Boolean)), "아직 답한 선생님이 없어요.")}` : ""}
         </section>` : ""}
+
+        ${t.people ? `<section id="plan"></section>` : ""}
 
         <section id="briefing">
           <h2>브리핑</h2>
@@ -197,7 +243,8 @@
       filter.addEventListener("input", () => renderSheet(t.tabs, filter.value.trim()));
       renderSheet(t.tabs, "");
       renderPlace(t.rooms || []);
-      redraw = () => renderProgress(t);
+      renderAlerts(t.alerts || []);
+      redraw = () => { renderProgress(t); if (t.people) renderPlan(t); };
       redraw();
       renderBudget(t.budget, null);
     }
@@ -333,7 +380,7 @@
         section("worship", "예배 담당", mine(tabs.worship), (rows) => `<p class="lead"><a href="../worship/">찬양 콘티까지 보기</a></p><div class="grid two">${[...groupBy(rows, "service")].map(([g, list]) => `<div class="card"><h3 style="margin:0 0 6px;font-size:16px">${esc(g)}</h3>
           ${list.map((r) => `<div class="duty-row"><b class="muted">${esc(r.role)}</b><span>${esc(r.owner)}</span></div>`).join("")}</div>`).join("")}</div>`),
         section("roles", "조직과 역할", mine(tabs.roles), (rows) => `<p class="lead">리더를 정하지 않은 일이 ${tabs.roles.filter((r) => !r.owner && r.status !== "해당없음").length}개 있어요.</p>
-          <p style="margin:0 0 12px"><a class="btn" href="../roles/">담당 지정하기</a></p>${cards("team", ["할 일", "리더와 팀원", "상태와 마감"], (r) =>
+          <p style="margin:0 0 12px"><a class="btn" href="../roles/">담당 지정하기</a> ${pdfLink("roles")}</p>${cards("team", ["할 일", "리더와 팀원", "상태와 마감"], (r) =>
           `<tr><td>${esc(r.detail)}${small(r.role)}</td><td>${r.owner ? esc(r.owner) : `<span class="muted">리더 미정</span>`}${small(r.helpers && `팀원 ${r.helpers}`)}</td><td>${sheetBadge(r.status)}${dueHtml(r)}</td></tr>`)(rows)}`),
         section("supplies", "준비물품", mine(tabs.supplies), cards("group", ["물품", "담당", "상태"], (r) =>
           `<tr><td>${esc(r.item)}${r.count ? ` <b>${esc(r.count)}</b>` : ""}${small(join(r.source, r.program, r.box, r.place, r.note))}</td><td>${esc(r.owner)}</td><td>${sheetBadge(r.status)}${sheetBadge(r.check)}</td></tr>`)),
@@ -356,13 +403,24 @@
       }
       const r = await callServer(endpoint, { action: "teacher", password: pw });
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
-      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, groups: r.groups, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, groups: r.groups, counts: r.counts, canEdit: r.canEdit, alerts: r.alerts, plan: r.plan, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
+
+    // 주소나 단추로 가는 곳이 접힌 명단이면 펼쳐 준다
+    function openHash() {
+      const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (el?.tagName === "DETAILS") el.open = true;
+      el?.scrollIntoView();
+    }
+    addEventListener("hashchange", openHash);
 
     async function unlock(pw) {
       const data = await load(pw);
-      sessionStorage.setItem(KEY, pw);
+      admin = !!data.canEdit; password = pw;
+      sessionStorage.setItem(admin ? "admin-pw" : KEY, pw);
       render(data);
+      if (location.hash) openHash();
+      if (endpoint) { alertTimer = setTimeout(watchAlerts, 120000); document.addEventListener("visibilitychange", watchAlerts); }
       watchLedger(data.budget, pw);
     }
 
@@ -378,10 +436,10 @@
       }
     });
     document.getElementById("logout").addEventListener("click", (e) => {
-      e.preventDefault(); sessionStorage.removeItem(KEY); location.reload();
+      e.preventDefault(); sessionStorage.removeItem(KEY); sessionStorage.removeItem("admin-pw"); location.reload();
     });
 
-    const saved = sessionStorage.getItem(KEY);
+    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem(KEY);
     if (saved) {
       document.getElementById("error").textContent = "불러오는 중…";
       unlock(saved).catch((e) => { document.getElementById("error").textContent = e.message; });
