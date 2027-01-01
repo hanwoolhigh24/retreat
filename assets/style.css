@@ -322,6 +322,18 @@ button.person { cursor: pointer; }
 .song-edit .input:nth-child(n+3) { grid-column: 1 / -1; }
 .song-move { display: flex; gap: 8px; margin-top: 8px; }
 
+/* 역할 담당 지정 */
+.role-row { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.role-who { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.role-who > span { min-width: 0; }
+.role-who .btn { flex: none; }
+.role-row .picker { margin-top: 10px; }
+.role-date { display: block; font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+.role-date.late { color: #b42318; font-weight: 600; }
+.role-due { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.role-due .input { flex: 1; min-width: 0; background: #fff; padding: 9px 12px; }
+.picker .person:disabled { opacity: .45; cursor: default; }
+
 /* 층별 배치도 */
 .fp { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; padding: 2px; background: var(--ink-2); border-radius: 8px; }
 .fp-room, .fp-fixed { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 11px; line-height: 1.25; overflow: hidden; border-radius: 3px; }
