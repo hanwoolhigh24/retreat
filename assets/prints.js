@@ -1,5 +1,5 @@
 // 출력물 목록. 새 출력물은 이 목록에 한 묶음을 더하면 화면에도 나온다.
-import { planView } from "./plan.js";
+import { planView, mergeDay, groupCells, cellKind, rowKind } from "./plan.js";
 import { teacherDays, planPage, hasPlan } from "./programs.js";
 
 const join = (...v) => v.filter(Boolean).join(" · ");
@@ -12,22 +12,32 @@ const by = (rows, key) => rows.reduce((m, r) => m.set(r[key], [...(m.get(r[key])
 const timeRows = (camp) => Array.from({ length: Math.max(...camp.schedule.map((d) => d.items.length)) }, (_, i) => camp.schedule.flatMap((d) => [d.items[i]?.time || "", d.items[i]?.title || ""]));
 const timeHead = (camp) => camp.schedule.flatMap((d) => ["시간", d.label]);
 
+const PAINT = { off: { fillColor: [74, 79, 87], textColor: 255 }, team: { fillColor: [219, 232, 246] }, task: { fillColor: [244, 214, 214] }, "": {} };
+/** 하루치 표를 시트와 같은 모양으로. A3는 한 장, A4는 선생님을 반으로 나눠 두 장이다. */
+function planPages(whole, size) {
+  const parts = size === "a3" || whole.names.length <= 14 ? 1 : 2, per = Math.ceil(whole.names.length / parts);
+  return Array.from({ length: parts }, (_, i) => {
+    const from = i * per, day = { ...whole, names: whole.names.slice(from, from + per), rows: whole.rows.map((r) => ({ ...r, cells: r.cells.slice(from, from + per) })) };
+    const { main, lines } = mergeDay(day), n = day.names.length;
+    const left = (r, k) => (main[k] ? [[r.title, r.item.sub].filter(Boolean).join("\n"), r.owner, r.place] : null);
+    const styled = (v, rows, styles = {}) => ({ content: typeof v === "string" ? v : v.text, rowSpan: rows, styles: { ...styles, ...(v.draft ? { textColor: 140 } : {}) } });
+    return { title: `${day.label} 타임스케줄${parts > 1 ? ` (${i + 1}/${parts})` : ""}`, blocks: [{
+      small: size === "a3" ? 5.6 : 5.4, fill: 18, onePage: true, widths: [15, 30, 15, 38, 20, ...Array(n).fill(159 / n)],
+      head: ["시간", "프로그램", "담당자", "세부 항목", "장소"].map((content) => ({ content, styles: { fillColor: [164, 194, 244], textColor: 27 } }))
+        .concat(day.names.map((content) => ({ content, styles: { fillColor: day.groups[content] ? [217, 234, 211] : [244, 204, 204], textColor: 27 } }))),
+      head2: [{ content: day.label, colSpan: 5 }, ...groupCells(day).map((g) => ({ content: g.text, colSpan: g.cols }))].map((c) => ({ ...c, styles: { fillColor: [255, 233, 77], textColor: 27 } })),
+      body: day.rows.map((r, k) => { const m = left(r, k), kind = rowKind(r); return [
+        { content: `${r.time}~${r.end}`, styles: { fontStyle: "bold" } },
+        ...(m ? [styled(m[0], main[k], { fontStyle: "bold", ...(kind === "worship" ? { fillColor: [255, 242, 204] } : kind === "staff" ? { textColor: [192, 0, 0] } : {}) }), styled(m[1], main[k])] : []),
+        r.detail || "", ...(m ? [styled(m[2], main[k])] : []),
+        ...lines[k].map((c) => ({ content: c.text, rowSpan: c.rows, colSpan: c.cols, styles: { ...PAINT[cellKind(c.text)], ...(c.draft ? { textColor: 140 } : {}) } }))]; }) }] };
+  });
+}
+
 // d: { t: 교사용 자료, camp: 안내 페이지 내용 }. size는 "a4" 또는 "a3"
 export const PRINTS = [
-  { id: "plan", title: "액션플랜", size: "a3", note: "일차별 전체 표. A4는 선생님을 두 장으로 나눠요. * 표시는 아직 시트에 없는 초안이에요.", landscape: true,
-    build({ t, camp }, size) {
-      const per = size === "a3" ? 30 : 15;
-      const show = (v) => (v.draft ? `${v.text}*` : v.text);
-      return planView(t, teacherDays(t, camp)).flatMap((day) => {
-        const parts = Math.max(1, Math.ceil(day.names.length / per)), n = Math.ceil(day.names.length / parts);
-        return Array.from({ length: parts }, (_, i) => ({ title: `액션플랜 ${day.label}${parts > 1 ? ` (${i + 1}/${parts})` : ""}`, blocks: [{
-          small: size === "a3" ? 5 : 6, fill: true,
-          widths: [10, 34, 18, 18, ...Array(Math.min(n, day.names.length - i * n)).fill(197 / Math.min(n, day.names.length - i * n))],
-          head: ["시간", "프로그램", "담당자", "장소", ...day.names.slice(i * n, (i + 1) * n)],
-          body: day.rows.map((r) => [r.time, bold([r.title, r.detail].filter(Boolean).join("\n")), show(r.owner), show(r.place),
-            ...r.cells.slice(i * n, (i + 1) * n).map((c) => (c.text === "불참" ? { content: "불참", styles: { textColor: 150, fillColor: 240 } } : show(c)))]) }] }));
-      });
-    } },
+  { id: "plan", title: "일자별 타임스케줄", size: "a3", note: "하루가 A3 한 장. 시간대별 프로그램, 담당, 선생님별 역할이에요. A4는 선생님을 두 장으로 나눠요. 흐린 글씨는 아직 정하지 않은 초안이에요", landscape: true,
+    build: ({ t, camp, day }, size) => planView(t, teacherDays(t, camp)).filter((x) => x.rows.length && (day === undefined || x.d === day)).flatMap((x) => planPages(x, size)) },
   { id: "overview", title: "수련회 개요", size: "a4", note: "주제, 일시, 장소, 예배별 말씀, 시간표, 연락처를 모은 한두 장",
     build({ t, camp }) {
       const s = (name, role) => t.tabs.worship.find((w) => w.service === name && w.role === role)?.owner || "미정";
