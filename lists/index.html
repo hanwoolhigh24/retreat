@@ -12,7 +12,7 @@
     <nav class="nav"><a href="../roles/">담당 지정</a><a href="../groups/">조편성</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>준비 목록</h1>
-      <p class="muted">교사 비밀번호로 물품, 음향, 불침번, 방탈출 요약, 이동을 고쳐요. 시상과 선생님 명단은 관리자 비밀번호가 필요해요.</p>
+      <p class="muted">받은 비밀번호로 열어요. 맡은 리더는 목록 전체를, 다른 분은 본인 담당과 본인 이동을 고쳐요.</p>
       <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
   </main>
@@ -21,11 +21,12 @@
     import { callServer, esc } from "../assets/common.js";
     import { LABELS } from "../assets/slots.js";
     import { namePicker, toggleName } from "../assets/people.js";
+    import { isMine, leads } from "../assets/who.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
     const PRINT = { supplies: "supplies", escape: "escape", rides: "rides", awards: "awards", night: "night", sound: "sound" };
-    let pw, data, key = location.hash.slice(1) || "supplies", find = "", empty = false, side = "go", open = "", seq = 0;
+    let pw, data, key = location.hash.slice(1) || "supplies", find = "", empty = false, mineOnly = false, side = "go", open = "", seq = 0;
     const opened = new Set();
     // 목록마다 아직 저장하지 않은 것: 고친 칸, 지울 줄, 더한 줄
     const drafts = {};
@@ -36,7 +37,12 @@
 
     const list = () => data.lists[key];
     const need = () => list().need;
-    const can = () => data.canEdit || !list().admin;
+    // 목록 전체를 고칠 수 있는지. 아니면 본인 줄에서 정해진 칸만 고친다 (Code.gs의 OWN_FIELDS와 같다)
+    const full = () => data.canEdit || (!list().admin && leads(data.who, key === "soundCheck" ? "sound" : key));
+    const OWN = { supplies: ["status", "check"], sound: ["source"] };
+    const isOwn = (r) => (key === "rides" ? !!data.who.name && r.name === data.who.name && r.who !== "학생" : isMine(data.who, r.owner));
+    const can = (r) => full() || (isOwn(r) && (key === "rides" || !!OWN[key]));
+    const mayEdit = (f) => full() || key === "rides" || OWN[key].includes(f.key);
     const idOf = (r) => r.id || (list().fixed && !r.gone ? `n${r.name}` : `r${r.row}`);
     const now = (r) => ({ ...r, ...draft().edits.get(idOf(r)) }); // 고친 내용을 덮은 줄
     const all = () => [...draft().adds, ...list().rows];
@@ -76,18 +82,18 @@
       const head = l.need === l.group ? [r.time || r[l.need]] : [r[l.need]];
       const rest = l.fields.filter((f) => r[f.key] && ![l.need, groupKey()].includes(f.key) && f.type !== "check" && !(key === "night" && f.key === "time"));
       return `<div class="role-row ${gone ? "gone" : ""}" data-row="${esc(id)}">
-        <div class="list-head">${!gone && can() ? checks.map((f) => `<label class="tick"><input type="checkbox" data-f="${f.key}" data-id="${esc(id)}" ${r[f.key] ? "checked" : ""} aria-label="${esc(head[0])} ${esc(f.label)}"></label>`).join("") : checks.map((f) => (r[f.key] ? "✓ " : "")).join("")}
+        <div class="list-head">${!gone && full() ? checks.map((f) => `<label class="tick"><input type="checkbox" data-f="${f.key}" data-id="${esc(id)}" ${r[f.key] ? "checked" : ""} aria-label="${esc(head[0])} ${esc(f.label)}"></label>`).join("") : checks.map((f) => (r[f.key] ? "✓ " : "")).join("")}
           <div><b class="pre">${esc(head[0]) || `<span class="muted">새 ${esc(l.name)}</span>`}</b>${hint(r) ? `<div class="muted">${esc(hint(r))}</div>` : ""}
             ${rest.map((f) => `<div class="pre list-value"><span class="muted">${esc(f.label)}</span> ${esc(f.type === "money" && /^\d+$/.test(r[f.key]) ? Number(r[f.key]).toLocaleString("ko-KR") : r[f.key])}</div>`).join("")}</div></div>
         <div class="role-who"><span>${old(r) ? `<span class="badge late">작년 자료</span> ` : ""}${gone ? `<span class="badge late">저장하면 지워져요</span>` : dirty ? `<span class="badge doing">저장 전</span>` : ""}</span>
-          ${!can() ? "" : gone ? `<button class="btn" type="button" data-keep="${esc(id)}">되돌리기</button>` : `<button class="btn" type="button" data-open="${esc(id)}" aria-expanded="${on}">${on ? "닫기" : "고치기"}</button>`}</div>
-        ${on && !gone ? `<div class="picker">${l.fields.filter((f) => !(l.fixed && f.key === l.need)).map((f) => field(f, r, id)).join("")}
-          <div class="ask-end">${l.fixed ? "" : `<button class="btn" type="button" data-remove="${esc(id)}">지우기</button>`}<button class="btn primary" type="button" data-open="${esc(id)}">다 적었어요</button></div></div>` : ""}</div>`;
+          ${!can(raw) ? "" : gone ? `<button class="btn" type="button" data-keep="${esc(id)}">되돌리기</button>` : `<button class="btn" type="button" data-open="${esc(id)}" aria-expanded="${on}">${on ? "닫기" : "고치기"}</button>`}</div>
+        ${on && !gone && can(raw) ? `<div class="picker">${l.fields.filter((f) => !(l.fixed && f.key === l.need) && mayEdit(f)).map((f) => field(f, r, id)).join("")}
+          <div class="ask-end">${l.fixed || !full() ? "" : `<button class="btn" type="button" data-remove="${esc(id)}">지우기</button>`}<button class="btn primary" type="button" data-open="${esc(id)}">다 적었어요</button></div></div>` : ""}</div>`;
     }
 
     function tools() {
       const l = list();
-      if (!can()) return `<p class="muted">여기서는 볼 수만 있어요. 고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요.</p>`;
+      if (!full()) return `<p class="muted" style="width:100%;margin:0">${OWN[key] ? "내가 담당인 것은 준비 상태를 고칠 수 있어요. 나머지는 관리자나 맡은 리더가 고쳐요." : key === "rides" ? "내 이동만 고칠 수 있어요. 나머지는 관리자나 맡은 리더가 고쳐요." : `여기서는 볼 수만 있어요. ${l.admin ? "관리자가" : "관리자나 맡은 리더가"} 고쳐요.`}</p>`;
       if (key === "rides") {
         const rows = l.rows.map(now), bus = rows.filter((r) => r.bus && !r.go).length, back = rows.filter((r) => r.go && !r.back && r.to === "d3am").length;
         return `<div class="tabs"><button class="tab" type="button" data-side="go" aria-selected="${side === "go"}">갈 때로 묶기</button><button class="tab" type="button" data-side="back" aria-selected="${side === "back"}">올 때로 묶기</button></div>
@@ -103,24 +109,24 @@
         const r = now(raw);
         if (raw.id || open === idOf(raw) || draft().edits.has(idOf(raw))) return true;
         if (key === "rides" && r.none && !r.row) return false;
-        return (!find || l.fields.some((f) => String(r[f.key] || "").includes(find))) && (!empty || !owners().some((f) => r[f.key]));
+        return (!find || l.fields.some((f) => String(r[f.key] || "").includes(find))) && (!empty || !owners().some((f) => r[f.key])) && (!mineOnly || isOwn(r));
       });
       const order = l.fields.find((f) => f.key === g)?.options || [];
       const names = [...new Set(shown.map((r) => now(r)[g] || ""))].sort((a, b) => (order.includes(a) ? order.indexOf(a) : 99) - (order.includes(b) ? order.indexOf(b) : 99));
       const sum = l.total && l.rows.map(now).concat(draft().adds).filter((r) => !draft().removes.has(idOf(r))).reduce((n, r) => n + (+r[l.total[0]] || 0) * (+String(r[l.total[1]]).replace(/\D/g, "") || 0), 0);
       const hidden = key === "rides" ? l.rows.filter((r) => r.none && !r.row).length : 0;
       return `${l.lead ? `<p class="lead">${esc(l.lead)}</p>` : ""}
-        ${sum ? `<p><b>합계 ${sum.toLocaleString("ko-KR")}원</b></p>` : ""}<div class="list-tools">${tools()} ${PRINT[key] ? `<a class="btn" href="../print/#${PRINT[key]}">PDF로 받기</a>` : ""}</div>
+        ${sum ? `<p><b>합계 ${sum.toLocaleString("ko-KR")}원</b></p>` : ""}<div class="list-tools">${tools()} ${data.who.name && (OWN[key] || key === "rides") ? `<button class="tab" type="button" data-mine aria-selected="${mineOnly}">내 것만</button>` : ""} ${PRINT[key] ? `<a class="btn" href="../print/#${PRINT[key]}">PDF로 받기</a>` : ""}</div>
         ${l.rows.length > 8 ? `<div class="list-find"><input class="input" id="find" type="search" placeholder="이름이나 낱말로 찾기" aria-label="찾기" value="${esc(find)}">${owners().length && !l.fixed ? `<button class="tab" type="button" data-empty aria-selected="${empty}">담당 없음만</button>` : ""}</div>` : ""}
-        ${!shown.length ? `<div class="card muted">${find || empty ? "찾는 내용이 없어요." : "아직 내용이 없어요."}</div>` : !g ? `<div class="card">${shown.map(rowHtml).join("")}</div>`
+        ${!shown.length ? `<div class="card muted">${find || empty || mineOnly ? "찾는 내용이 없어요." : "아직 내용이 없어요."}</div>` : !g ? `<div class="card">${shown.map(rowHtml).join("")}</div>`
         : names.map((n) => { const rows = shown.filter((r) => (now(r)[g] || "") === n), id = `${key}|${n}`;
-          return `<details class="card group" data-group="${esc(id)}" ${opened.has(id) || find || empty || names.length < 3 || rows.some((r) => open === idOf(r)) ? "open" : ""}><summary>${esc(n || (l.fixed ? "안 정함" : "기타"))} <span class="muted">${rows.length}${l.fixed ? "명" : "개"}</span></summary>${rows.map(rowHtml).join("")}
-            ${can() && !l.fixed && n ? `<p style="margin:12px 0 0"><button class="btn" type="button" data-add="${esc(n)}">+ 여기에 더하기</button></p>` : ""}</details>`; }).join("")}
+          return `<details class="card group" data-group="${esc(id)}" ${opened.has(id) || find || empty || mineOnly || names.length < 3 || rows.some((r) => open === idOf(r)) ? "open" : ""}><summary>${esc(n || (l.fixed ? "안 정함" : "기타"))} <span class="muted">${rows.length}${l.fixed ? "명" : "개"}</span></summary>${rows.map(rowHtml).join("")}
+            ${full() && !l.fixed && n ? `<p style="margin:12px 0 0"><button class="btn" type="button" data-add="${esc(n)}">+ 여기에 더하기</button></p>` : ""}</details>`; }).join("")}
         ${hidden ? `<p class="muted" style="margin-top:12px">모든 시간에 오지 않는다고 답한 ${hidden}명은 뺐어요.</p>` : ""}`;
     }
 
     const staffHtml = (message = "") => `<p class="lead">모든 화면에서 고르는 선생님 이름이에요. 시트의 高쌤 탭과 같아요.</p>
-      ${data.canEdit ? `<form class="list-find" id="staff-form"><input class="input" id="staff-name" placeholder="더할 선생님 이름" aria-label="더할 선생님 이름" maxlength="20" required><button class="btn primary" type="submit">더하기</button></form>` : `<p class="muted">이름을 더하려면 관리자 비밀번호로 열어 주세요.</p>`}
+      ${data.canEdit ? `<form class="list-find" id="staff-form"><input class="input" id="staff-name" placeholder="더할 선생님 이름" aria-label="더할 선생님 이름" maxlength="20" required><button class="btn primary" type="submit">더하기</button></form>` : `<p class="muted">이름은 관리자가 더해요.</p>`}
       <p class="muted" id="staff-note" role="status">${esc(message)}</p>
       <div class="card tags">${data.staff.map((p) => `<span class="tag">${esc(p.name)}</span>`).join("")}</div>
       <p style="margin:12px 0 0"><a class="btn" href="../attend/">참석 여부 적기</a></p>`;
@@ -149,7 +155,7 @@
       const t = e.target.closest("button");
       if (!t || !data) return;
       const d = t.dataset;
-      if (d.list) { key = d.list; open = ""; find = ""; empty = false; history.replaceState(null, "", `#${key}`); draw(); app.querySelector(`[data-list="${key}"]`).focus({ preventScroll: true }); }
+      if (d.list) { key = d.list; open = ""; find = ""; empty = false; mineOnly = false; history.replaceState(null, "", `#${key}`); draw(); app.querySelector(`[data-list="${key}"]`).focus({ preventScroll: true }); }
       else if (d.open) { open = open === d.open ? "" : d.open; redraw(); app.querySelector(`[data-row="${CSS.escape(d.open)}"] ${open ? ".picker .input" : "[data-open]"}`)?.focus({ preventScroll: true }); }
       else if (d.owner) {
         const box = t.closest("[data-pick-for]"), f = box.dataset.pickFor, id = box.dataset.id;
@@ -176,6 +182,7 @@
         redraw();
       }
       else if (d.empty !== undefined) { empty = !empty; redraw(); }
+      else if (d.mine !== undefined) { mineOnly = !mineOnly; redraw(); }
       else if (t.id === "undo") { if (confirm("저장하지 않은 내용을 모두 되돌릴까요?")) { for (const k of Object.keys(drafts)) delete drafts[k]; open = ""; redraw(); } }
       else if (t.id === "save") save();
     });
