@@ -154,6 +154,9 @@ section > .lead { color: var(--ink-3); font-size: 15px; margin: -6px 0 12px; }
 .verse-item:first-child { border-top: 0; padding-top: 0; }
 .verse-item .svc { font-size: 13px; color: var(--ink-3); }
 .verse-item .ttl { font-weight: 700; }
+.answers { margin-top: 12px; overflow-wrap: anywhere; }
+.answers .ttl { margin-bottom: 4px; color: var(--accent); }
+.answer-part { margin-top: 10px; }
 .leaders { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 14px; color: var(--ink-2); }
 .leaders b { color: var(--accent); }
 
