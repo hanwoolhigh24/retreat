@@ -26,6 +26,7 @@
         <a href="#supplies">물품</a>
         <a href="#sound">음향</a>
         <a href="#night">불침번</a>
+        <a href="#rides">이동</a>
         <a href="#budget">예산·결산</a>
         <a href="#more">더보기</a>
         <a href="#" id="logout">잠금</a>
@@ -124,9 +125,9 @@
           <a class="btn primary" href="../plan/">타임스케줄 보고 정하기</a> ${pdfLink("plan")}</div>`;
     }
 
-    /* ---------- 조편성. 조와 이름은 시트에서 정하고, 학년·성별·참석·숙소는 자동으로 붙는다 ---------- */
+    /* ---------- 조편성. 조와 이름은 조편성 화면에서 정하고, 학년·성별·참석·숙소는 자동으로 붙는다 ---------- */
     const GROUP_DAYS = [["11일", ["d1am", "d1pm", "d1ev"]], ["12일", ["d2am", "d2pm", "d2ev"]], ["13일", ["d3am"]]];
-    function groupsHtml(groups, sheetUrl) {
+    function groupsHtml(groups) {
       const list = groups?.list || [], waiting = groups?.waiting || [];
       const names = list.map((p) => p.name);
       const isTeacher = (p) => /쌤$/.test(p.role);
@@ -136,14 +137,14 @@
         ${GROUP_DAYS.map(([d, keys]) => `<td class="marks" aria-label="${d} ${keys.map((k) => ({ "●": "참석", "×": "불참" }[p.answers[k]] || "미정")).join(", ")}">${keys.map((k) => p.answers[k] || "–").join("")}</td>`).join("")}<td>${where(p)}</td></tr>`;
       const cards = [...groupBy(list, "group")].map(([g, all]) => {
         const kids = all.filter((p) => !isTeacher(p)), n = (x) => kids.filter((p) => p.gender === x).length;
-        return `<details class="card group"><summary>${esc(g)} 학생 ${kids.length}명 <span class="muted">남 ${n("남")} · 여 ${n("여")}</span></summary>
+        return `<details class="card group"><summary>${esc(g)} 학생 ${kids.length}명 <span class="muted">남 ${n("남")} · 여 ${n("여")}</span></summary>${groups.places?.[g] ? `<p class="muted">조모임 장소: ${esc(groups.places[g])}</p>` : ""}
           <div class="table-wrap"><table class="group-table"><thead><tr><th>이름</th>${GROUP_DAYS.map(([d]) => `<th>${d}</th>`).join("")}<th>숙소</th></tr></thead>
           <tbody>${[...all.filter(isTeacher), ...kids].map(row).join("")}</tbody></table></div></details>`;
       }).join("");
-      return `<h2>조편성</h2><p class="lead">조와 이름은 시트의 조편성 탭에서 정해요. 참석과 숙소는 자동으로 따라와요.</p>
+      return `<h2>조편성</h2><p class="lead">조와 이름은 조편성 화면에서 정해요. 참석과 숙소는 자동으로 따라와요.</p>
         ${cards ? `${cards}<p class="muted" style="margin:8px 0 0">하루에 오전, 오후, 저녁 순서예요. ● 참석, × 불참, – 미정</p>` : `<div class="card muted">아직 조를 정하지 않았어요.</div>`}
         ${waiting.length ? `<details class="card group"><summary>아직 조가 없는 학생 ${waiting.length}명</summary><p>${waiting.map((p) => `${esc(p.name)} <span class="muted">${esc(join(p.grade && `고${p.grade}`, p.gender))}</span>`).join(", ")}</p></details>` : ""}
-        ${sheetUrl ? `<p style="margin:12px 0 0"><a class="btn" href="${esc(sheetUrl)}" target="_blank" rel="noopener">구글 시트 열기</a> ${cards ? pdfLink("groups") : ""}</p>` : ""}`;
+        <p style="margin:12px 0 0"><a class="btn" href="../groups/">조편성 정하기</a> ${cards ? pdfLink("groups") : ""}</p>`;
     }
 
     /* ---------- 타임라인과 프로그램별 준비. 안내 페이지의 새 내용이 오면 다시 그린다 ---------- */
@@ -176,7 +177,7 @@
 
         <div id="alerts"></div>
         <div class="quick-links"><a class="btn" href="../register/">학생 참가 신청서</a><a class="btn" href="../attend/">선생님 참석 접수</a>
-          ${t.people ? `<a class="btn" href="#students">학생 신청 현황</a><a class="btn" href="#staff">선생님 참석 현황</a>` : ""}<a class="btn" href="../programs/">프로그램 일정</a><a class="btn" href="../roles/">담당 지정</a><a class="btn" href="../print/">출력물 PDF</a>${t.escape?.length ? `<a class="btn" href="#escape">방탈출 한 장 요약</a>` : ""}</div>
+          ${t.people ? `<a class="btn" href="#students">학생 신청 현황</a><a class="btn" href="#staff">선생님 참석 현황</a>` : ""}<a class="btn" href="../programs/">프로그램 일정</a><a class="btn" href="../roles/">담당 지정</a><a class="btn" href="../groups/">조편성</a><a class="btn" href="../lists/">준비 목록 고치기</a><a class="btn" href="../print/">출력물 PDF</a>${t.escape?.length ? `<a class="btn" href="#escape">방탈출 한 장 요약</a>` : ""}</div>
 
         ${t.warnings.length ? `<div class="notice-box" style="margin-top:16px">${t.warnings.map(esc).join("<br>")}</div>` : ""}
 
@@ -218,9 +219,9 @@
 
         ${t.escape?.length ? `<section id="escape">
           <h2>방탈출 한 장 요약</h2>
-          <p class="lead">선생님들 참고용이에요. 학생에게는 보여 주지 마세요. 시트의 '방탈출' 탭을 고치면 여기와 PDF가 함께 바뀌어요.</p>
+          <p class="lead">선생님들 참고용이에요. 학생에게는 보여 주지 마세요. 고치면 여기와 PDF, 시트가 함께 바뀌어요.</p>
           <div class="card"><dl class="facts">${t.escape.map((x) => `<div><dt>${esc(x.item)}</dt><dd class="pre">${esc(x.text)}</dd></div>`).join("")}</dl>
-            <p style="margin:14px 0 0"><a class="btn" href="../print/#escape">PDF로 받기</a></p></div>
+            <p style="margin:14px 0 0"><a class="btn" href="../lists/#escape">고치기</a> <a class="btn" href="../print/#escape">PDF로 받기</a></p></div>
         </section>` : ""}
 
         <section id="pastor">
@@ -229,21 +230,22 @@
           ${answersHtml(quiz, t.pastor || {})}
         </section>
 
-        <section id="groups">${groupsHtml(t.groups, t.sheetUrl)}</section>
+        <section id="groups">${groupsHtml(t.groups)}</section>
 
         <section id="place"></section>
 
         <section id="find">
           <h2>내 할 일 찾기</h2>
           <input class="input" id="name-filter" type="search" aria-label="이름으로 찾기" placeholder="이름을 적으면 맡은 일만 보여요" autocomplete="off">
-          ${t.sheetUrl ? `<p class="muted" style="margin:8px 0 0">역할 담당은 <a href="../roles/">담당 지정</a>에서, 물품, 음향, 불침번은 <a href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트</a>에서 고쳐요. 고친 뒤 이 페이지를 새로 열면 반영돼요.</p>` : ""}
+          <p class="muted" style="margin:8px 0 0">할 일과 담당은 <a href="../roles/">담당 지정</a>에서, 물품, 음향, 불침번은 <a href="../lists/">준비 목록</a>에서 고쳐요.${t.sheetUrl ? ` 같은 내용이 <a href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트</a>에도 있어요.` : ""}</p>
         </section>
         <div id="from-sheet"></div>
 
         <section id="budget"></section>
 
         <section id="more">
-          <h2>준비 중인 섹션</h2>
+          <h2>더보기</h2>
+          <div class="quick-links" style="margin:0 0 12px"><a class="btn" href="../lists/#awards">시상</a><a class="btn" href="../lists/#soundCheck">음향 사전 점검</a><a class="btn" href="../lists/#staff">선생님 명단</a></div>
           <div class="card">${t.sections.map((s) => `<div class="prayer"><b>${esc(s.title)}</b><span class="muted">${esc(s.status)}</span></div>`).join("")}</div>
         </section>
       `;
@@ -380,7 +382,7 @@
       const mine = (rows) => rows.filter((r) => !name || `${r.owner || ""} ${r.helpers || ""}`.includes(name));
       const section = (id, title, rows, body) => (name && !rows.length ? "" : `
         <section id="${id}"><h2>${title} <span class="muted">${rows.length}</span></h2>
-        ${rows.length ? body(rows) : `<div class="card muted">아직 내용이 없어요.</div>`}</section>`);
+        ${["supplies", "sound", "night", "rides"].includes(id) ? `<p style="margin:0 0 12px"><a class="btn" href="../lists/#${id}">고치기</a> ${rows.length ? pdfLink(id) : ""}</p>` : ""}${rows.length ? body(rows) : `<div class="card muted">아직 내용이 없어요.</div>`}</section>`);
       const cards = (key, heads, row) => (rows) => [...groupBy(rows, key)].map(([g, list]) => `
         <details class="card group" ${name || key === "team" ? "open" : ""}><summary>${esc(g || "기타")} ${list.length}</summary>${table(heads, list.map(row))}</details>`).join("");
 
@@ -396,6 +398,8 @@
           `<tr><td>${esc(r.item)}${r.count ? ` <b>${esc(r.count)}</b>` : ""}${small(join(r.source, r.note))}</td><td>${esc(r.owner)}</td><td>${esc([r.now, r.place].filter(Boolean).join(" → "))}${small(r.move)}</td></tr>`))}</div>`),
         section("night", "불침번", mine(tabs.night), (rows) => `<div class="card">${table(["날짜", "시간", "담당"], rows.map((r) =>
           `<tr><td>${esc(r.date)}</td><td>${esc(r.time)}</td><td>${esc(r.owner)}</td></tr>`))}</div>`),
+        section("rides", "이동", name ? tabs.rides.filter((r) => `${r.name} ${r.goDriver} ${r.backDriver}`.includes(name)) : tabs.rides, (rows) => `<div class="card">${["go", "back"].map((k) => `<p style="margin:0"><b>${k === "go" ? "갈 때" : "올 때"}</b> ${[...groupBy(rows.filter((r) => r[k]), k)].map(([g, l]) => `${esc(g)} ${l.length}명`).join(" · ") || `<span class="muted">미정</span>`}</p>`).join("")}</div>
+          <details class="card group" ${name ? "open" : ""}><summary>사람별로 보기 ${rows.length}</summary>${table(["이름", "갈 때", "올 때"], rows.map((r) => `<tr><td><b>${esc(r.name)}</b>${small(r.memo)}</td><td>${esc(r.go)}${small(join(r.goTime, r.goDriver))}${sheetBadge(r.goState)}</td><td>${esc(r.back)}${small(join(r.backTime, r.backDriver))}${sheetBadge(r.backState)}</td></tr>`))}</details>`),
       ].join("");
       document.getElementById("from-sheet").innerHTML = html || `<p class="muted">"${esc(name)}" 이름으로 맡은 일이 없어요.</p>`;
     }
@@ -407,11 +411,11 @@
     async function load(pw) {
       if (!endpoint) {
         const t = await decrypt(pw).catch(() => { throw new Error("비밀번호가 맞지 않아요."); });
-        return { ...t, sections: later, warnings: ["시트를 연결하기 전 미리보기예요."], tabs: { worship: [], roles: t.roles, supplies: [], sound: [], night: [] } };
+        return { ...t, sections: later, warnings: ["시트를 연결하기 전 미리보기예요."], tabs: { worship: [], roles: t.roles, supplies: [], sound: [], night: [], rides: [] } };
       }
       const r = await callServer(endpoint, { action: "teacher", password: pw });
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
-      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, groups: r.groups, counts: r.counts, canEdit: r.canEdit, alerts: r.alerts, plan: r.plan, escape: r.escape, programs: r.programs, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: { ...r.tabs, rides: r.rides || [] }, rooms: r.rooms, groups: r.groups, counts: r.counts, canEdit: r.canEdit, alerts: r.alerts, plan: r.plan, escape: r.escape, programs: r.programs, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
 
     // 주소나 단추로 가는 곳이 접힌 명단이면 펼쳐 준다
