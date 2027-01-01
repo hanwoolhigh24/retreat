@@ -14,6 +14,7 @@
 
   <script type="module">
     import { callServer, esc } from "../assets/common.js";
+    import { LABELS } from "../assets/slots.js";
 
     const app = document.getElementById("app");
     const DRAFT = "duty-draft";
@@ -56,7 +57,7 @@
       return `<div class="picker"><div class="tags"><button type="button" class="tag person" data-none aria-pressed="${chosen.includes(NONE)}">없음 <small>이 예배에는 없는 순서</small></button></div>
         ${[["참석", "●"], ["아직 모름", ""], ["불참", "×"]].map(([title, m]) => {
         const rows = data.people.filter((p) => p.slots[s.slot] === m);
-        return rows.length ? `<p class="muted">${title} ${rows.length}명</p><div class="tags">${rows.map((p) => `<button type="button" class="tag person" data-pick="${esc(p.name)}" aria-pressed="${chosen.includes(p.name)}">${esc(p.name)}${p.kind === "교역자" ? " <small>교역자</small>" : ""}</button>`).join("")}</div>` : "";
+        return rows.length ? `<p class="muted">${title} ${rows.length}명</p><div class="tags">${rows.map((p) => `<button type="button" class="tag person" data-pick="${esc(p.name)}" aria-pressed="${chosen.includes(p.name)}" ${m === "×" && !chosen.includes(p.name) ? "disabled" : ""}>${esc(p.name)}${p.kind === "교역자" ? " <small>교역자</small>" : ""}</button>`).join("")}</div>${m === "×" ? `<p class="why">${LABELS[s.slot]}에 오지 않는다고 답해서 고를 수 없어요.</p>` : ""}` : "";
       }).join("")}<form class="outside"><label class="muted" for="outside">학생이나 외부에서 오시는 분</label>
         <div><input class="input" id="outside" maxlength="60" autocomplete="off" placeholder="이름 적기"><button class="btn" type="submit">추가</button></div></form></div>`;
     }
