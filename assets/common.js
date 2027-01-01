@@ -1,4 +1,6 @@
 // 모든 페이지가 함께 쓰는 도구
+import { myName, skipped, askName, showWho } from "./who.js";
+
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -47,12 +49,16 @@ export async function loadCamp(base = ".", { onUpdate, wait } = {}) {
 export async function callServer(endpoint, body) {
   let result;
   try {
-    const res = await fetch(endpoint, { method: "POST", body: JSON.stringify(body) });
+    const res = await fetch(endpoint, { method: "POST", body: JSON.stringify(body.password ? { ...body, by: myName() } : body) });
     result = await res.json();
   } catch {
     throw new Error("연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
   if (!result.ok) throw new Error(result.error);
+  if (!result.who) return result;
+  // 이름을 고르면 고칠 수 있는 범위가 달라지므로 한 번 더 받는다
+  if (!result.who.name && !skipped() && await askName(result.who)) return callServer(endpoint, body);
+  showWho(result.who);
   return result;
 }
 

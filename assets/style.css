@@ -539,3 +539,17 @@ button.duty-line, button.my-line { cursor: pointer; }
 .card > .role-row:first-child { border-top: 0; padding-top: 0; }
 .list-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .list-tools .tabs { width: 100%; margin: 0; }
+
+/* 지금 고치는 사람 */
+.who-bar { max-width: var(--max); margin: 0 auto; padding: 8px 16px 0; display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
+.who-bar .link { min-height: 44px; }
+.wide .who-bar { max-width: 1760px; }
+.ask-end.one { grid-template-columns: 1fr; }
+
+/* 수정 기록 */
+.log-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.log-row:first-child { border-top: 0; padding-top: 0; }
+.log-row p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-head { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; color: var(--ink-2); }
+.log-head b { color: var(--ink); }
+.tags[hidden] { display: none; }
