@@ -303,6 +303,9 @@ button.person { cursor: pointer; }
 .picker { background: var(--bg); border-radius: 10px; padding: 10px 12px 14px; }
 .picker > p { margin: 10px 0 6px; }
 .picker .person { background: #fff; }
+.outside { margin-top: 14px; }
+.outside > div { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 6px; }
+.outside .input { background: #fff; }
 .picker .person[aria-pressed="true"] { background: var(--accent); }
 .song { padding: 12px 0; border-top: 1px solid var(--line); }
 .song-head { display: flex; align-items: center; gap: 10px; }
