@@ -40,7 +40,9 @@
 
     function control(path, label, long) {
       const id = path.join("-");
-      const value = path.reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), answers) ?? "";
+      const at = (from) => path.reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), from) ?? "";
+      // 새로 고쳐 쓴 답이 없으면 지금 안내 페이지에 나오는 내용을 채워 둔다
+      const value = at(answers) === at(server.answers) ? at(server.now) || at(answers) : at(answers);
       const box = long
         ? `<textarea class="input" id="${id}" rows="3" data-path="${path.join(".")}">${esc(value)}</textarea>`
         : `<input class="input" id="${id}" data-path="${path.join(".")}" value="${esc(value)}" autocomplete="off">`;
@@ -104,7 +106,7 @@
       const sent = JSON.stringify(answers);
       try {
         const r = await callServer(endpoint, { action: "pastorSave", key, answers: JSON.parse(sent), version: server.version });
-        server = { answers: JSON.parse(sent), version: r.version };
+        server = { ...server, answers: JSON.parse(sent), version: r.version };
         if (JSON.stringify(answers) === sent) { localStorage.removeItem(DRAFT); note.textContent = "저장했어요. 감사합니다!"; }
         else localStorage.setItem(DRAFT, JSON.stringify({ version: server.version, answers }));
       } catch (e) {
