@@ -59,7 +59,7 @@ export const PRINTS = [
     build({ t }) {
       const list = t.groups?.list || [];
       if (!list.length) return null;
-      return [{ blocks: [...by(list, "group")].map(([g, all]) => ({ heading: `${g} (학생 ${all.filter((p) => !/쌤$/.test(p.role)).length}명)`, keep: true, widths: [22, 0, 14, 14, 24, 24, 16, 26],
+      return [{ blocks: [...by(list, "group")].map(([g, all]) => ({ heading: `${g} (학생 ${all.filter((p) => !/쌤$/.test(p.role)).length}명)${t.groups.places?.[g] ? ` · 조모임 ${t.groups.places[g]}` : ""}`, keep: true, widths: [22, 0, 14, 14, 24, 24, 16, 26],
         head: ["구분", "이름", "학년", "성별", ...DAYS.map((d) => d[0]), "숙소"],
         body: all.map((p) => [p.role, bold(p.name), p.grade && `고${p.grade}`, p.gender, ...DAYS.map(([, keys]) => keys.map((k) => mark(p.answers[k])).join(" ")), p.room ? roomName(p.room) : "미정"]) })).concat({ text: "하루에 오전, 오후, 저녁 순서. ● 참석, × 불참, – 미정" }) }];
     } },
@@ -85,6 +85,26 @@ export const PRINTS = [
   { id: "supplies", title: "준비물품 점검표", size: "a4", note: "분류별 물품과 손으로 표시할 빈칸",
     build: ({ t }) => (t.tabs.supplies.length ? [{ blocks: [...by(t.tabs.supplies, "group")].map(([g, rows]) => ({ heading: g || "기타", widths: [10, 0, 16, 26, 34, 34], head: ["확인", "물품", "개수", "담당", "박스·위치", "비고"],
       body: rows.map((r) => ["", bold(r.item), r.count, r.owner, join(r.box, r.place), r.note]) })) }] : null) },
+  { id: "sound", title: "음향 장비 점검표", size: "a4", note: "장비마다 수량, 담당, 이동과 설치 위치",
+    build: ({ t }) => (t.tabs.sound.length ? [{ blocks: [{ head: ["확인", "장비", "수량", "준비", "담당", "이동", "비고"], widths: [10, 0, 12, 24, 20, 42, 38],
+      body: t.tabs.sound.filter((r) => r.source !== "해당사항 없음").map((r) => ["", bold(r.item), r.count, r.source, r.owner, join([r.now, r.place].filter(Boolean).join(" → "), r.move), r.note]) },
+      ...(t.soundCheck?.length ? [{ heading: "사전 점검", head: ["확인", "점검할 것", "메모"], widths: [10, 0, 70], body: t.soundCheck.map((r) => [r.done, r.text, r.memo]) }] : [])] }] : null) },
+  { id: "night", title: "불침번", size: "a4", note: "날짜와 시간별 당번",
+    build: ({ t }) => (t.tabs.night.length ? [{ blocks: [...by(t.tabs.night, "date")].map(([d, rows]) => ({ heading: d, small: 12, head: ["시간", "담당"], widths: [50, 0], body: rows.map((r) => [bold(r.time), r.owner]) })) }] : null) },
+  { id: "rides", title: "이동 명단", size: "a4", note: "갈 때와 올 때 누가 무엇을 타는지. 탑승 확인용 빈칸이 있어요",
+    build({ t }) {
+      const rows = t.rides || [];
+      const side = (k, label) => [...by(rows.filter((r) => r[k]), k)].map(([g, l]) => ({ heading: `${label} · ${g} ${l.length}명`, head: ["탑승", "이름", "출발", "운전·인도", "메모"], widths: [12, 0, 36, 36, 50], body: l.map((r) => ["", bold(r.name), r[`${k}Time`], r[`${k}Driver`], r.memo]) }));
+      const pages = [side("go", "갈 때"), side("back", "올 때")].filter((b) => b.length).map((blocks) => ({ blocks }));
+      return pages.length ? pages : null;
+    } },
+  { id: "awards", title: "시상", size: "a4", note: "상, 상품, 인원, 금액, 받는 사람",
+    build({ t }) {
+      const rows = t.awards || [], n = (v) => +String(v || "").replace(/\D/g, "") || 0;
+      return rows.length ? [{ blocks: [{ head: ["전달", "상", "상품", "인원", "한 사람 금액", "합계", "받는 조나 학생", "메모"], widths: [12, 30, 30, 12, 22, 22, 0, 30],
+        body: [...rows.map((r) => [r.given, bold(r.item), r.prize, r.count, n(r.price).toLocaleString("ko-KR"), (n(r.count) * n(r.price)).toLocaleString("ko-KR"), r.winner, r.note]),
+          ["", bold("합계"), "", "", "", bold(rows.reduce((a, r) => a + n(r.count) * n(r.price), 0).toLocaleString("ko-KR")), "", ""]] }] }] : null;
+    } },
   { id: "students", title: "학생 접수 명단", size: "a4", note: "접수대에서 도착을 표시하는 명단",
     build: ({ t }) => (t.people.students.length ? [{ blocks: [{ head: ["도착", "이름", "학년", "성별", ...SLOTS.map((s) => s[1])], widths: [12, 0, 12, 12, ...Array(8).fill(15)],
       body: [...t.people.students].sort((a, b) => a.grade.localeCompare(b.grade) || a.name.localeCompare(b.name, "ko")).map((p) => ["", bold(p.name), p.grade && `고${p.grade}`, p.gender, ...SLOTS.map(([k]) => mark(p.answers[k]))]) }, { text: "● 참석, × 불참, – 미정" }] }] : null) },
