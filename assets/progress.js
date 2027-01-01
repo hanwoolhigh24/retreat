@@ -41,7 +41,10 @@ const CHECK = {
     const n = [...ROLES.map(([r, label]) => [label, KEYS.filter((k) => owner(d, k, r)).length]), ["콘티", KEYS.filter((k) => hasSongs(d, k)).length]];
     return [level(n.reduce((a, x) => a + x[1], 0), n.length * 4), n.map(([l, x]) => `${l} ${x}/4`).join(" · ")];
   },
-  rooms: (d) => { const n = d.rooms.reduce((a, r) => a + r.names.length, 0); return [n ? "doing" : "todo", n ? `방 배정 ${n}명` : "방 배정 전. 조편성은 학생과 선생님이 확정된 뒤"]; },
+  rooms(d) {
+    const n = d.rooms.reduce((a, r) => a + r.names.length, 0), g = d.groups?.list.length || 0;
+    return [n || g ? "doing" : "todo", n || g ? `조편성 ${g}명 · 방 배정 ${n}명` : "방 배정 전. 조편성은 학생과 선생님이 확정된 뒤"];
+  },
 };
 
 /** 타임라인 한 줄의 상태와 요약. 사람이 '완료'로 표시했으면 그것을 따른다. */
