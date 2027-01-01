@@ -12,7 +12,7 @@
     <nav class="nav"><a href="#" id="logout" hidden>잠금</a></nav></div></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">조직과 역할</span><h1>역할 담당 지정</h1>
-      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 지정해요.</p>
+      <p class="muted">받은 비밀번호로 열어요. 담당은 관리자가 정하고, 리더는 맡은 일을, 팀원은 맡은 일의 상태를 고쳐요.</p>
       <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
   </main>
@@ -21,11 +21,13 @@
     import { callServer, esc, daysUntil } from "../assets/common.js";
     import { LABELS, ALL, BEFORE, needSlots, needText, names as slotNames, missing } from "../assets/slots.js";
     import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
+    import { isMine } from "../assets/who.js";
+    import { namePicker, toggleName } from "../assets/people.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
     const PARTS = { owner: "리더", helpers: "팀원" };
-    let pw, data, picking = 0, part = "owner", onlyEmpty = false, opened = new Set();
+    let pw, data, picking = 0, part = "owner", onlyEmpty = false, onlyMine = false, opened = new Set();
     const KEYS = ["owner", "helpers", "due", "need", "status", "when", "detail"], STATUS = [["", "안 정함"], ["진행중", "진행중"], ["완료", "완료"], ["해당없음", "해당없음"]];
     let adding = null; // 더하는 중인 할 일 { team, role, detail }
     // 고쳤지만 아직 저장하지 않은 줄: 줄 번호 → 고치기 전 값
@@ -34,6 +36,9 @@
 
     const split = (v) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
     const rowOf = (n) => data.rows.find((r) => r.row === n);
+    // 이 일에서 내가 고칠 수 있는 범위: all(관리자), lead(맡은 리더), status(팀원), 없음
+    const scope = (r) => (data.canEdit ? "all" : data.who.role === "leader" && isMine(data.who, r.owner) ? "lead" : isMine(data.who, r.owner) || isMine(data.who, r.helpers) ? "status" : "");
+    const mine = (r) => isMine(data.who, r.owner) || isMine(data.who, r.helpers);
     const needs = (r) => !r.owner && r.status !== "해당없음"; // 아직 리더를 정해야 하는 일
     const load = (name) => data.rows.filter((r) => [...split(r.owner), ...split(r.helpers)].includes(name)).length;
     const personOf = (name) => data.people.find((p) => p.name === name);
@@ -62,7 +67,7 @@
       const other = split(r[part === "owner" ? "helpers" : "owner"]);
       // 명단에 없는 이름이 시트에 적혀 있으면 뺄 수 있게 함께 보여 준다
       const extra = chosen.filter((n) => !data.people.some((p) => p.name === n)).map((n) => ({ name: n, note: "명단에 없음" }));
-      const slots = needSlots(r.need), leader = part === "owner", all = duties();
+      const slots = needSlots(r.need), leader = part === "owner", all = duties(), full = scope(r) === "all";
       const people = [...data.people.map((p) => { const m = missing(p, slots, leader); return { name: p.name, m, note: [p.kind === "교역자" ? "교역자" : "", m.blocked ? "불참" : coming(m), !m.blocked && both(r, p.name, all).length ? "시간 겹침" : "", load(p.name) ? `${load(p.name)}개` : ""].filter(Boolean).join(", ") }; }), ...extra];
       // 이미 고른 사람은 불참이어도 뺄 수 있게 눌리도록 둔다
       const off = (p) => !chosen.includes(p.name) && (other.includes(p.name) || p.m?.blocked);
@@ -72,16 +77,16 @@
       const why = Object.entries(byTime).map(([when, list]) => `${list.join(", ")} (${when} 불참)`).join(" · ");
       const same = r.owner ? data.rows.filter((x) => x !== r && x.team === r.team && x.role === r.role && needs(x)) : [];
       return `<div class="picker"><div class="field"><label>할 일<textarea class="input" rows="3" data-text="detail">${esc(r.detail)}</textarea></label></div>
-        ${statusHtml(r)}<label class="role-due">마감일 <input class="input" type="date" data-due="${r.row}" value="${isDate(r.due) ? r.due : ""}"></label>
+        ${statusHtml(r)}${full ? `<label class="role-due">마감일 <input class="input" type="date" data-due="${r.row}" value="${isDate(r.due) ? r.due : ""}"></label>` : ""}
         <div class="field"><label>일정 메모<textarea class="input" rows="2" data-text="when" placeholder="예: 초안 1/17, 확정 1/24">${esc(r.when)}</textarea></label></div>
-        <p class="muted">이 일을 하는 시간 ${slots ? "" : "(아직 안 정함)"}</p>
+        ${!full ? `<p><b>팀원</b></p>` : `<p class="muted">이 일을 하는 시간 ${slots ? "" : "(아직 안 정함)"}</p>
         <div class="tags need">${[[BEFORE, slots && !slots.length], [ALL, slots?.length === Object.keys(LABELS).length], ...Object.entries(LABELS).map(([k, l]) => [l, slots?.includes(k)])]
           .map(([l, on]) => `<button type="button" class="tag person" data-need="${l}" aria-pressed="${!!on}">${l}</button>`).join("")}</div>
-        <div class="tabs" style="margin-top:14px">${Object.entries(PARTS).map(([k, label]) => `<button class="tab" type="button" data-part="${k}" aria-selected="${k === part}">${label}</button>`).join("")}</div>
+        <div class="tabs" style="margin-top:14px">${Object.entries(PARTS).map(([k, label]) => `<button class="tab" type="button" data-part="${k}" aria-selected="${k === part}">${label}</button>`).join("")}</div>`}
         <p class="muted">${part === "owner" ? "리더는 한 명만 골라요." : "팀원은 여러 명 고를 수 있어요."} 숫자는 지금 맡은 일의 수예요.</p>
         <div class="tags">${people.map((p) => `<button type="button" class="tag person" data-pick="${esc(p.name)}" aria-pressed="${chosen.includes(p.name)}" ${off(p) ? "disabled" : ""}>${esc(p.name)}${p.note ? ` <small>${esc(p.note)}</small>` : ""}</button>`).join("")}</div>
         ${why ? `<p class="why">고를 수 없는 분: ${esc(why)}</p>` : ""}
-        ${same.length ? `<button class="btn" type="button" data-spread="${r.row}" style="margin-top:12px">${esc(r.role || r.team)}의 빈 일 ${same.length}개도 ${esc(r.owner)}</button>` : ""}</div>`;
+        ${full && same.length ? `<button class="btn" type="button" data-spread="${r.row}" style="margin-top:12px">${esc(r.role || r.team)}의 빈 일 ${same.length}개도 ${esc(r.owner)}</button>` : ""}</div>`;
     }
 
     const statusHtml = (r) => `<p class="muted">진행 상태</p><div class="tags need" style="margin-bottom:12px">${STATUS.map(([v, l]) => `<button type="button" class="tag person" data-status="${v}" data-row="${r.row}" aria-pressed="${r.status === v}">${l}</button>`).join("")}</div>`;
@@ -102,22 +107,42 @@
         <div class="role-who"><span>${r.owner ? `<b>${esc(r.owner)}</b>` : `<span class="muted">리더 미정</span>`}${r.helpers ? `<span class="muted"> · 팀원 ${esc(r.helpers)}</span>` : ""}${before.has(r.row) ? ` <span class="badge doing">저장 전</span>` : ""}
           <span class="role-date ${late(r) ? "late" : ""}">${r.due ? `마감 ${esc(dateText(r.due))}${late(r) ? " 지남" : ""}` : skip ? "" : "마감일 없음"}</span>
           ${skip ? "" : `<span class="role-date">${r.need ? esc(r.need) : "시간 안 정함"}</span>`}${clash(r).map((x) => `<span class="role-date late">${esc(x.n)}: ${slotNames(x.off)} 불참</span>`).join("")}${skip ? "" : [...split(r.owner), ...split(r.helpers)].map((n) => [n, both(r, n, all)]).filter(([, h]) => h.length).map(([n, h]) => `<span class="role-date">${esc(n)}: ${slotNames([...new Set(h.flatMap((x) => x.slots))])}에 다른 일 ${h.length}개</span>`).join("")}</span>
-          ${data.canEdit ? `<button class="btn" type="button" data-open="${r.row}" aria-expanded="${on}">${on ? "닫기" : r.owner ? "고치기" : "지정"}</button>` : `<button class="btn" type="button" data-open="${r.row}" aria-expanded="${on}">${on ? "닫기" : "상태"}</button>`}</div>
-        ${!on ? "" : data.canEdit ? picker(r) : `<div class="picker">${statusHtml(r)}</div>`}</div>`;
+          ${scope(r) ? `<button class="btn" type="button" data-open="${r.row}" aria-expanded="${on}">${on ? "닫기" : scope(r) === "status" ? "상태" : r.owner ? "고치기" : "지정"}</button>` : ""}</div>
+        ${!on || !scope(r) ? "" : scope(r) !== "status" ? picker(r) : `<div class="picker">${statusHtml(r)}</div>`}</div>`;
+    }
+
+    // 목록마다 전체를 고칠 수 있는 리더. 관리자만 본다.
+    let area = "", areaNote = "";
+    function areasHtml() {
+      const a = data.areas;
+      return `<details class="card group" id="areas" ${area || areaNote ? "open" : ""}><summary>목록마다 맡은 리더 <span class="muted">${Object.values(a.value).filter(Boolean).length}/${Object.keys(a.names).length}</span></summary>
+        <p class="muted">여기에 넣은 분은 그 목록을 모두 고칠 수 있어요. 비밀번호는 그대로예요.</p>
+        ${Object.entries(a.names).map(([k, l]) => `<div class="role-row"><div>${esc(l)}</div><div class="role-who"><span>${a.value[k] ? `<b>${esc(a.value[k])}</b>` : `<span class="muted">관리자만</span>`}</span><button class="btn" type="button" data-area="${k}" aria-expanded="${area === k}">${area === k ? "닫기" : a.value[k] ? "고치기" : "지정"}</button></div>
+          ${area === k ? `<div class="picker"><div class="tags" data-area-who>${namePicker(data.people, a.value[k], [])}</div></div>` : ""}</div>`).join("")}
+        <p class="muted" role="status">${esc(areaNote)}</p></details>`;
+    }
+    async function saveArea(name) {
+      const a = data.areas, value = { ...a.value, [area]: toggleName(a.value[area], name) };
+      app.inert = true;
+      try { a.version = (await callServer(endpoint, { action: "save", password: pw, key: "areas", value, version: a.version })).version; a.value = value; areaNote = "저장했어요"; }
+      catch (err) { areaNote = err.message; }
+      app.inert = false; redraw();
+      app.querySelector(`[data-area-who] [data-owner="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
     }
 
     function draw(message = "") {
       const todo = data.rows.filter(needs).length;
-      const shown = data.rows.filter((r) => !onlyEmpty || needs(r) || before.has(r.row) || picking === r.row);
+      const shown = data.rows.filter((r) => ((!onlyEmpty || needs(r)) && (!onlyMine || mine(r))) || before.has(r.row) || picking === r.row);
       const busyAll = duties();
       const teams = [...new Set(shown.map((r) => r.team))];
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">조직과 역할</span><h1 style="font-size:26px">역할 담당 지정</h1>
-          <p class="muted" style="margin:0">${data.canEdit ? "'지정'을 누르고 리더와 팀원, 시간, 마감일, 할 일 글과 진행 상태를 정해요. 하지 않는 일은 상태를 해당없음으로 바꿔요. 그 시간에 오지 않는 선생님은 고를 수 없어요. 저장하면 시트의 역할분담 탭에도 들어가요. (리더는 책임자 칸, 팀원은 도우미 칸)" : "진행 상태는 여기서 바꿀 수 있어요. 담당과 할 일을 고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
-        <div class="tabs"><button class="tab" type="button" data-only="" aria-selected="${!onlyEmpty}">전체 ${data.rows.length}</button>
-          <button class="tab" type="button" data-only="1" aria-selected="${onlyEmpty}">리더 미정 ${todo}</button></div>
+          <p class="muted" style="margin:0">${data.canEdit ? "'지정'을 누르고 리더와 팀원, 시간, 마감일, 할 일 글과 진행 상태를 정해요. 하지 않는 일은 상태를 해당없음으로 바꿔요. 그 시간에 오지 않는 선생님은 고를 수 없어요. 저장하면 시트의 역할분담 탭에도 들어가요. (리더는 책임자 칸, 팀원은 도우미 칸)" : "내가 리더인 일은 할 일 글, 일정 메모, 팀원, 진행 상태를, 팀원인 일은 진행 상태를 고칠 수 있어요. 리더와 마감일은 관리자가 정해요."}</p></div>
+        <div class="tabs"><button class="tab" type="button" data-only="" aria-selected="${!onlyEmpty && !onlyMine}">전체 ${data.rows.length}</button>
+          <button class="tab" type="button" data-only="1" aria-selected="${onlyEmpty}">리더 미정 ${todo}</button>
+          ${data.who.name ? `<button class="tab" type="button" data-only="me" aria-selected="${onlyMine}">내 일 ${data.rows.filter(mine).length}</button>` : ""}</div>${data.areas && !onlyEmpty && !onlyMine ? areasHtml() : ""}
         ${teams.map((t) => { const all = data.rows.filter((r) => r.team === t), left = all.filter(needs).length;
-          return `<details class="card group" data-team="${esc(t)}" ${opened.has(t) ? "open" : ""}><summary>${esc(t || "기타")} <span class="muted">${all.length}개 중 ${left ? `${left}개 미정` : "미정 없음"}</span></summary>${shown.filter((r) => r.team === t).map((r) => rowHtml(r, busyAll)).join("")}${addHtml(t)}</details>`; }).join("") || `<div class="card muted">리더를 모두 정했어요.</div>`}
+          return `<details class="card group" data-team="${esc(t)}" ${opened.has(t) || onlyMine ? "open" : ""}><summary>${esc(t || "기타")} <span class="muted">${all.length}개 중 ${left ? `${left}개 미정` : "미정 없음"}</span></summary>${shown.filter((r) => r.team === t).map((r) => rowHtml(r, busyAll)).join("")}${addHtml(t)}</details>`; }).join("") || `<div class="card muted">${onlyMine ? "아직 맡은 일이 없어요." : "리더를 모두 정했어요."}</div>`}
         ${data.canEdit || before.size || message ? `<div class="cta-bar"><div class="q-save"><span class="muted" id="note" role="status">${esc(message || (before.size ? `${before.size}개 저장 전` : ""))}</span><button class="btn primary" id="save" type="button" ${before.size ? "" : "disabled"}>저장</button></div></div>` : ""}`;
     }
 
@@ -137,9 +162,11 @@
       const t = e.target.closest("button");
       if (!t || !data) return;
       const d = t.dataset;
-      if (d.only !== undefined) { onlyEmpty = !!d.only; picking = 0; draw(); }
+      if (d.only !== undefined) { onlyEmpty = d.only === "1"; onlyMine = d.only === "me"; picking = 0; draw(); }
+      else if (d.area) { area = area === d.area ? "" : d.area; areaNote = ""; redraw(); app.querySelector(`[data-area="${d.area}"]`)?.focus({ preventScroll: true }); }
+      else if (d.owner) saveArea(d.owner);
       else if (d.open) {
-        picking = picking === +d.open ? 0 : +d.open; part = "owner"; draw();
+        picking = picking === +d.open ? 0 : +d.open; part = scope(rowOf(+d.open)) === "lead" ? "helpers" : "owner"; draw();
         app.querySelector(`[data-open="${d.open}"]`)?.focus({ preventScroll: true });
       }
       else if (d.status !== undefined) { change(rowOf(+d.row), { status: d.status }); redraw(); app.querySelector(`[data-row="${d.row}"][data-status="${d.status}"]`)?.focus({ preventScroll: true }); }
@@ -213,7 +240,7 @@
       try {
         const r = await callServer(endpoint, { action: "roles", password: pw });
         if (app.inert || app.contains(document.activeElement) && document.activeElement.matches("input, textarea")) return;
-        data.people = r.people; data.busy = r.busy;
+        data.people = r.people; data.busy = r.busy; data.who = r.who; data.canEdit = r.canEdit; if (!area) data.areas = r.areas;
         if (!before.size) setData({ rows: r.rows });
         const y = scrollY; draw(); scrollTo(0, y);
       } catch { /* 새로 읽지 못하면 앞에서 읽은 내용을 그대로 둔다 */ }
