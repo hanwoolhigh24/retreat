@@ -52,7 +52,7 @@
     document.getElementById("app").innerHTML = `
       <div class="hero">
         <span class="eyebrow">${esc(meta.label)}${dday ? ` · ${dday}` : ""}</span>${edit("meta")}
-        <h1>${pending(meta.theme)}</h1>
+        <h1>${pending(meta.theme).replace(/\s+\(/, "<br>(")}</h1>
         <p class="subtitle">${pending(meta.subtitle)}</p>
         <blockquote class="verse">${esc(meta.verse)}${meta.verseRef ? `<cite>${esc(meta.verseRef)}</cite>` : ""}</blockquote>
         ${meta.message ? `<p class="subtitle pre" style="margin:14px 0 0">${esc(meta.message)}</p>` : ""}
