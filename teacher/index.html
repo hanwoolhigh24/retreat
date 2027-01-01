@@ -4,16 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>교사용 운영 계획</title>
+  <title>수련회 한눈에</title>
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="../" id="brand">고등부 수련회</a>
+      <a class="brand" href="../" id="brand">수련회 한눈에</a>
       <nav class="nav" id="nav" hidden>
+        <a href="#counts">신청·참석</a>
         <a href="#briefing">브리핑</a>
         <a href="#timeline">타임라인</a>
+        <a href="#programs">프로그램</a>
         <a href="#pastor">말씀 방향</a>
         <a href="../worship/">예배·콘티</a>
         <a href="#place">배치도·방</a>
@@ -31,7 +33,7 @@
   <main id="app">
     <form class="lock" id="lock">
       <span class="eyebrow">교사용</span>
-      <h1>운영 계획</h1>
+      <h1>수련회 한눈에</h1>
       <p class="muted">교사에게 공유된 비밀번호를 입력하세요.</p>
       <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="error" id="error"></p>
@@ -42,12 +44,14 @@
   <script type="module">
     import { loadCamp, callServer, esc, daysUntil } from "../assets/common.js";
     import { answersHtml } from "../assets/questions.js";
+    import { taskState, programs } from "../assets/progress.js";
+    import { attendTable } from "../assets/attend-table.js";
     import { planHtml, FLOOR_NAMES, LEGEND, headcount } from "../assets/floorplan.js";
 
     const quiz = await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json();
 
-    const camp = await loadCamp("..");
-    document.getElementById("brand").textContent = `${camp.meta.label} · 교사용`;
+    let redraw = () => {};
+    const camp = await loadCamp("..", { onUpdate: (now) => { Object.assign(camp, now); redraw(); } });
     const KEY = "teacher-pw";
 
     const { endpoint } = camp.register;
@@ -67,18 +71,40 @@
     const num = (n) => (n == null ? "–" : n.toLocaleString("ko-KR"));
     const statusBadge = (s, due) => {
       if (s === "done") return `<span class="badge done">완료</span>`;
-      if (daysUntil(due) < 0) return `<span class="badge late">지남</span>`;
-      if (s === "doing") return `<span class="badge doing">진행중</span>`;
+      const late = due && daysUntil(due) < 0;
+      if (s === "doing") return `<span class="badge doing">진행중</span>${late ? `<div class="late-note">마감 지남</div>` : ""}`;
+      if (late) return `<span class="badge late">지남</span>`;
       return `<span class="badge">예정</span>`;
     };
     const fmt = (d) => { const x = new Date(d + "T00:00:00"); return `${x.getMonth() + 1}/${x.getDate()}(${"일월화수목금토"[x.getDay()]})`; };
+
+    // 눌러서 펼치는 참석 명단
+    const nameList = (title, people, none, options) => `<details class="card group"><summary>${title} ${people.length}명</summary>
+      ${people.length ? `${attendTable(people, options)}<p class="muted" style="margin:8px 0 0">● 참석, × 안 함, – 미정</p>` : `<p class="muted">${none}</p>`}</details>`;
+
+    /* ---------- 타임라인과 프로그램별 준비. 안내 페이지의 새 내용이 오면 다시 그린다 ---------- */
+    function renderProgress(t) {
+      const d = { quiz, pastor: t.pastor || {}, counts: t.counts, open: camp.register.open, schedule: camp.schedule, timeline: t.timeline,
+        worship: t.tabs.worship, songs: t.songs || [], roles: t.tabs.roles, rooms: t.rooms || [] };
+      const left = (due) => { const g = daysUntil(camp.meta.start) - daysUntil(due); return g > 0 ? `D-${g}` : "D-DAY"; };
+      const note = (v) => (v ? `<div class="task-note">${esc(v)}</div>` : "");
+      document.getElementById("timeline-body").innerHTML = `<div class="card table-wrap"><table>
+        <thead><tr><th>마감</th><th>할 일과 지금 상태</th><th>상태</th></tr></thead>
+        <tbody>${t.timeline.map((x) => { const s = taskState(x, d); return `<tr><td style="white-space:nowrap">${fmt(x.due)}<div class="muted">${left(x.due)}</div></td>
+          <td>${esc(x.title)}<div class="muted">${esc(x.owner)}</div>${note(s.note)}</td><td>${statusBadge(s.status, x.due)}</td></tr>`; }).join("")}</tbody></table></div>`;
+      const box = document.getElementById("programs-body");
+      const open = [...box.querySelectorAll("details")].map((x) => x.open);
+      box.innerHTML = programs(d).map((day, i) => `<details class="card group" ${open[i] ? "open" : ""}><summary>${esc(day.label)} ${day.items.length}개${day.items.some((p) => p.status === "todo") ? ` <span class="muted">준비 전 ${day.items.filter((p) => p.status === "todo").length}개</span>` : ""}</summary>
+        <div class="table-wrap"><table><thead><tr><th>시간</th><th>프로그램</th><th>상태</th></tr></thead>
+        <tbody>${day.items.map((p) => `<tr><td>${esc(p.time)}</td><td>${esc(p.title)}${note(p.note)}</td><td>${statusBadge(p.status, p.due)}${p.due ? `<div class="muted" style="white-space:nowrap">${fmt(p.due)}까지</div>` : ""}</td></tr>`).join("")}</tbody></table></div></details>`).join("");
+    }
 
     function render(t) {
       const d = daysUntil(camp.meta.start);
       document.getElementById("nav").hidden = false;
       document.getElementById("app").innerHTML = `
         <div class="hero" style="padding-bottom:8px">
-          <span class="eyebrow">교사용 운영 계획 · ${esc(t.updated)} 기준</span>
+          <span class="eyebrow">선생님용 · ${esc(t.updated)} 기준</span>
           <h1 style="font-size:26px">${esc(camp.meta.label)}</h1>
           <div class="dday">${d > 0 ? `D-${d}` : d === 0 ? "D-DAY" : "종료"}</div>
           <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}</p>
@@ -96,6 +122,8 @@
             ${t.counts.staff.waiting?.length ? `<details style="margin-top:12px"><summary>아직 답하지 않은 선생님 ${t.counts.staff.waiting.length}명</summary><p>${t.counts.staff.waiting.map(esc).join(", ")}</p></details>` : ""}
             <p style="margin:12px 0 0"><a class="btn" href="../attend/">선생님 참석 적기</a></p>
           </div>
+          ${t.people ? `${nameList("학생 신청 명단", t.people.students.map((p) => ({ ...p, sub: [p.grade && `고${p.grade}`, p.gender].filter(Boolean).join(" ") })), "아직 신청한 학생이 없어요.", { nights: false })}
+          ${nameList("선생님 참석 명단", t.people.staff.filter((p) => Object.values(p.answers).some(Boolean)), "아직 답한 선생님이 없어요.")}` : ""}
         </section>` : ""}
 
         <section id="briefing">
@@ -108,11 +136,14 @@
 
         <section id="timeline">
           <h2>준비 타임라인</h2>
-          <div class="card table-wrap"><table>
-            <thead><tr><th>마감</th><th>할 일</th><th>담당</th><th>상태</th></tr></thead>
-            <tbody>${t.timeline.map((x) => `<tr><td style="white-space:nowrap">${fmt(x.due)}<div class="muted">${(() => { const g = daysUntil(camp.meta.start) - daysUntil(x.due); return g > 0 ? `D-${g}` : "D-DAY"; })()}</div></td>
-              <td>${esc(x.title)}</td><td>${esc(x.owner)}</td><td>${statusBadge(x.status, x.due)}</td></tr>`).join("")}</tbody>
-          </table></div>
+          <p class="lead">상태는 질문 답, 참석, 예배 담당처럼 들어온 자료를 보고 바뀌어요.</p>
+          <div id="timeline-body"></div>
+        </section>
+
+        <section id="programs">
+          <h2>프로그램별 준비</h2>
+          <p class="lead">날짜를 누르면 프로그램마다 무엇이 정해졌는지 나와요.</p>
+          <div id="programs-body"></div>
         </section>
 
         <section id="pastor">
@@ -141,6 +172,8 @@
       filter.addEventListener("input", () => renderSheet(t.tabs, filter.value.trim()));
       renderSheet(t.tabs, "");
       renderPlace(t.rooms || []);
+      redraw = () => renderProgress(t);
+      redraw();
       renderBudget(t.budget, null);
     }
 
@@ -299,7 +332,7 @@
       }
       const r = await callServer(endpoint, { action: "teacher", password: pw });
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
-      return { ...empty, ...r.content, pastor: r.pastor, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
 
     async function unlock(pw) {
