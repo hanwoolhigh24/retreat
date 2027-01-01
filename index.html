@@ -127,6 +127,8 @@
               ${leaders(v.service) ? `<div class="leaders">${leaders(v.service)}</div>` : ""}
             </div>`).join("")}
         </div>
+        ${(camp.meals || []).some((m) => m.ref || m.text) || isAdmin ? `<h3 style="margin:24px 0 10px">식사 때 외울 말씀${edit("meals")}</h3>
+        <div class="card">${(camp.meals || []).filter((m) => m.ref || m.text).map((m) => `<div class="verse-item"><div class="svc">${esc(m.meal)}</div>${m.ref ? `<div class="ttl">${esc(m.ref)}</div>` : ""}${m.text ? `<div class="pre">${esc(m.text)}</div>` : ""}</div>`).join("") || `<span class="muted">아직 적지 않았어요. 적으면 학생에게도 보여요.</span>`}</div>` : ""}
       </section>
 
       <section id="place">
