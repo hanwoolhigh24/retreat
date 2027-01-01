@@ -15,6 +15,7 @@ function merge(base, live) {
     const isObject = value && typeof value === "object" && !Array.isArray(value);
     camp[key] = isObject ? { ...base[key], ...value } : value;
   }
+  camp.leaders = live.leaders || {};
   if (typeof live.open === "boolean") camp.register = { ...base.register, open: live.open };
   return camp;
 }
