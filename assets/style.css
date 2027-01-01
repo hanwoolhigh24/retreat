@@ -134,6 +134,7 @@ section > .lead { color: var(--ink-3); font-size: 15px; margin: -6px 0 12px; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+.tag.no { background: #fdeaea; border-color: #f3c2c2; color: #b42318; }
 
 /* 일정 탭 */
 .tabs { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
