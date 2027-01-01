@@ -512,3 +512,30 @@ button.duty-line, button.my-line { cursor: pointer; }
 .sheet td[data-cell] span { position: sticky; left: 224px; right: 8px; display: inline-block; max-width: 120px; }
 .who-head { display: flex; align-items: center; justify-content: space-between; } .who-head .link { min-height: 40px; }
 @media (max-width: 640px) { .sheet td[data-cell] span { left: 166px; } }
+
+/* 준비 목록과 조편성 */
+.list-head { display: flex; gap: 10px; align-items: flex-start; }
+.list-head > div { min-width: 0; flex: 1; }
+.list-value { font-size: 15px; margin-top: 2px; }
+.list-value .muted { margin-right: 6px; }
+.tick { display: grid; place-items: center; width: 44px; height: 44px; margin: -10px -8px -10px -10px; cursor: pointer; }
+.tick input, .check-line input { width: 22px; height: 22px; accent-color: var(--accent); }
+.check-line { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; font-weight: 600; font-size: 15px; }
+.role-row.gone .list-head { opacity: .55; text-decoration: line-through; }
+.list-find { display: flex; gap: 8px; margin-bottom: 12px; }
+.list-find .input { flex: 1; min-width: 0; }
+.list-find .tab, .list-find .btn { flex: none; }
+.picker .field > label .input { display: block; width: 100%; margin-top: 6px; background: #fff; font-weight: 400; }
+.picker .field { margin-bottom: 14px; }
+.name-pick { margin-top: 6px; }
+.name-pick summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 15px; color: var(--accent); }
+.member { border-top: 1px solid var(--line); }
+.member-name { display: grid; grid-template-columns: 62px 1fr; gap: 0 8px; align-items: baseline; width: 100%; min-height: 44px; padding: 8px 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.member-name .muted { font-size: 14px; }
+.member-name small { grid-column: 2; color: var(--ink-2); font-size: 14px; }
+.member .picker { margin-bottom: 10px; }
+.room-head .btn { min-height: 40px; }
+.cta-bar[hidden] { display: none; }
+.card > .role-row:first-child { border-top: 0; padding-top: 0; }
+.list-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.list-tools .tabs { width: 100%; margin: 0; }
