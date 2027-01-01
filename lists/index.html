@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>준비 목록</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 수련회 한눈에</a>
+    <nav class="nav"><a href="../roles/">담당 지정</a><a href="../groups/">조편성</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>준비 목록</h1>
+      <p class="muted">교사 비밀번호로 물품, 음향, 불침번, 방탈출 요약, 이동을 고쳐요. 시상과 선생님 명단은 관리자 비밀번호가 필요해요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
+      <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+    import { LABELS } from "../assets/slots.js";
+    import { namePicker, toggleName } from "../assets/people.js";
+
+    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const app = document.getElementById("app");
+    const PRINT = { supplies: "supplies", escape: "escape", rides: "rides", awards: "awards", night: "night", sound: "sound" };
+    let pw, data, key = location.hash.slice(1) || "supplies", find = "", empty = false, side = "go", open = "", seq = 0;
+    const opened = new Set();
+    // 목록마다 아직 저장하지 않은 것: 고친 칸, 지울 줄, 더한 줄
+    const drafts = {};
+    const draft = (k = key) => (drafts[k] ||= { edits: new Map(), removes: new Set(), adds: [] });
+    const waiting = (k) => { const d = drafts[k]; return d ? d.edits.size + d.removes.size + d.adds.length : 0; };
+    const total = () => Object.keys(drafts).reduce((n, k) => n + waiting(k), 0);
+    addEventListener("beforeunload", (e) => { if (total()) e.preventDefault(); });
+
+    const list = () => data.lists[key];
+    const need = () => list().need;
+    const can = () => data.canEdit || !list().admin;
+    const idOf = (r) => r.id || (list().fixed && !r.gone ? `n${r.name}` : `r${r.row}`);
+    const now = (r) => ({ ...r, ...draft().edits.get(idOf(r)) }); // 고친 내용을 덮은 줄
+    const all = () => [...draft().adds, ...list().rows];
+    const rowOf = (id) => all().find((r) => idOf(r) === id);
+    const groupKey = () => (key === "rides" ? side : list().group);
+    const old = (r) => key === "night" && /^20(1\d|2[0-6])\b/.test(r.date);
+    const owners = () => list().fields.filter((f) => f.type === "name");
+
+    function change(id, next) {
+      const r = rowOf(id);
+      if (r.id) { Object.assign(r, next); return; }
+      const mine = { ...draft().edits.get(id), ...next };
+      for (const k of Object.keys(mine)) if (mine[k] === r[k]) delete mine[k];
+      if (Object.keys(mine).length) draft().edits.set(id, mine); else draft().edits.delete(id);
+    }
+
+    function field(f, r, id) {
+      const v = r[f.key] || "", at = `data-f="${f.key}" data-id="${esc(id)}"`;
+      if (f.type === "check") return `<label class="check-line"><input type="checkbox" ${at} ${v ? "checked" : ""}> ${esc(f.label)}</label>`;
+      const options = f.options && !f.options.includes(v) && v ? [v, ...f.options] : f.options;
+      const body = f.type === "pick" ? `<select class="input" ${at}><option value="">${f.key === list().group && !list().fixed ? "고르세요" : "안 정함"}</option>${options.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+        : f.type === "long" ? `<textarea class="input" rows="${Math.min(12, v.split("\n").length + 2)}" ${at}>${esc(v)}</textarea>`
+        : `<input class="input" ${at} value="${esc(v)}" ${f.type === "money" ? `inputmode="numeric"` : ""} ${f.type === "combo" ? `list="dl-${f.key}"` : ""}>${f.type === "combo" ? `<datalist id="dl-${f.key}">${f.options.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}`;
+      return `<div class="field"><label>${esc(f.label)}${body}</label>${f.type === "name" ? `<details class="name-pick"><summary>명단에서 고르기</summary><div class="tags" data-pick-for="${f.key}" data-id="${esc(id)}">${namePicker(data.staff, v, [])}</div></details>` : ""}</div>`;
+    }
+
+    const short = (k) => LABELS[k] || "";
+    function hint(r) {
+      if (key !== "rides") return "";
+      if (r.gone) return "명단에 없는 이름";
+      return [r.who, r.from && r.from !== "d1am" ? `${short(r.from)}부터` : "", r.to && r.to !== "d3am" ? `${short(r.to)}까지` : "", r.bus ? "교회 출발 버스 신청" : "", !r.from && !r.none ? "참석 미정" : ""].filter(Boolean).join(" · ");
+    }
+
+    function rowHtml(raw) {
+      const id = idOf(raw), r = now(raw), l = list(), on = open === id, gone = draft().removes.has(id), dirty = raw.id || draft().edits.has(id);
+      const checks = l.fields.filter((f) => f.type === "check");
+      const head = l.need === l.group ? [r.time || r[l.need]] : [r[l.need]];
+      const rest = l.fields.filter((f) => r[f.key] && ![l.need, groupKey()].includes(f.key) && f.type !== "check" && !(key === "night" && f.key === "time"));
+      return `<div class="role-row ${gone ? "gone" : ""}" data-row="${esc(id)}">
+        <div class="list-head">${!gone && can() ? checks.map((f) => `<label class="tick"><input type="checkbox" data-f="${f.key}" data-id="${esc(id)}" ${r[f.key] ? "checked" : ""} aria-label="${esc(head[0])} ${esc(f.label)}"></label>`).join("") : checks.map((f) => (r[f.key] ? "✓ " : "")).join("")}
+          <div><b class="pre">${esc(head[0]) || `<span class="muted">새 ${esc(l.name)}</span>`}</b>${hint(r) ? `<div class="muted">${esc(hint(r))}</div>` : ""}
+            ${rest.map((f) => `<div class="pre list-value"><span class="muted">${esc(f.label)}</span> ${esc(f.type === "money" && /^\d+$/.test(r[f.key]) ? Number(r[f.key]).toLocaleString("ko-KR") : r[f.key])}</div>`).join("")}</div></div>
+        <div class="role-who"><span>${old(r) ? `<span class="badge late">작년 자료</span> ` : ""}${gone ? `<span class="badge late">저장하면 지워져요</span>` : dirty ? `<span class="badge doing">저장 전</span>` : ""}</span>
+          ${!can() ? "" : gone ? `<button class="btn" type="button" data-keep="${esc(id)}">되돌리기</button>` : `<button class="btn" type="button" data-open="${esc(id)}" aria-expanded="${on}">${on ? "닫기" : "고치기"}</button>`}</div>
+        ${on && !gone ? `<div class="picker">${l.fields.filter((f) => !(l.fixed && f.key === l.need)).map((f) => field(f, r, id)).join("")}
+          <div class="ask-end">${l.fixed ? "" : `<button class="btn" type="button" data-remove="${esc(id)}">지우기</button>`}<button class="btn primary" type="button" data-open="${esc(id)}">다 적었어요</button></div></div>` : ""}</div>`;
+    }
+
+    function tools() {
+      const l = list();
+      if (!can()) return `<p class="muted">여기서는 볼 수만 있어요. 고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요.</p>`;
+      if (key === "rides") {
+        const rows = l.rows.map(now), bus = rows.filter((r) => r.bus && !r.go).length, back = rows.filter((r) => r.go && !r.back && r.to === "d3am").length;
+        return `<div class="tabs"><button class="tab" type="button" data-side="go" aria-selected="${side === "go"}">갈 때로 묶기</button><button class="tab" type="button" data-side="back" aria-selected="${side === "back"}">올 때로 묶기</button></div>
+          ${bus ? `<button class="btn" type="button" data-fill="bus">버스를 신청한 ${bus}명을 '교회 버스'로</button> ` : ""}${back ? `<button class="btn" type="button" data-fill="back">올 때가 빈 ${back}명을 갈 때와 같게</button>` : ""}`;
+      }
+      const past = l.rows.filter((r) => old(r) && !draft().removes.has(idOf(r))).length;
+      return `<button class="btn" type="button" data-add="">+ ${esc(l.name)} 더하기</button>${past ? ` <button class="btn" type="button" data-past>작년 당번 ${past}줄 지우기</button>` : ""}`;
+    }
+
+    function listHtml() {
+      const l = list(), g = groupKey();
+      const shown = all().filter((raw) => {
+        const r = now(raw);
+        if (raw.id || open === idOf(raw) || draft().edits.has(idOf(raw))) return true;
+        if (key === "rides" && r.none && !r.row) return false;
+        return (!find || l.fields.some((f) => String(r[f.key] || "").includes(find))) && (!empty || !owners().some((f) => r[f.key]));
+      });
+      const order = l.fields.find((f) => f.key === g)?.options || [];
+      const names = [...new Set(shown.map((r) => now(r)[g] || ""))].sort((a, b) => (order.includes(a) ? order.indexOf(a) : 99) - (order.includes(b) ? order.indexOf(b) : 99));
+      const sum = l.total && l.rows.map(now).concat(draft().adds).filter((r) => !draft().removes.has(idOf(r))).reduce((n, r) => n + (+r[l.total[0]] || 0) * (+String(r[l.total[1]]).replace(/\D/g, "") || 0), 0);
+      const hidden = key === "rides" ? l.rows.filter((r) => r.none && !r.row).length : 0;
+      return `${l.lead ? `<p class="lead">${esc(l.lead)}</p>` : ""}
+        ${sum ? `<p><b>합계 ${sum.toLocaleString("ko-KR")}원</b></p>` : ""}<div class="list-tools">${tools()} ${PRINT[key] ? `<a class="btn" href="../print/#${PRINT[key]}">PDF로 받기</a>` : ""}</div>
+        ${l.rows.length > 8 ? `<div class="list-find"><input class="input" id="find" type="search" placeholder="이름이나 낱말로 찾기" aria-label="찾기" value="${esc(find)}">${owners().length && !l.fixed ? `<button class="tab" type="button" data-empty aria-selected="${empty}">담당 없음만</button>` : ""}</div>` : ""}
+        ${!shown.length ? `<div class="card muted">${find || empty ? "찾는 내용이 없어요." : "아직 내용이 없어요."}</div>` : !g ? `<div class="card">${shown.map(rowHtml).join("")}</div>`
+        : names.map((n) => { const rows = shown.filter((r) => (now(r)[g] || "") === n), id = `${key}|${n}`;
+          return `<details class="card group" data-group="${esc(id)}" ${opened.has(id) || find || empty || names.length < 3 || rows.some((r) => open === idOf(r)) ? "open" : ""}><summary>${esc(n || (l.fixed ? "안 정함" : "기타"))} <span class="muted">${rows.length}${l.fixed ? "명" : "개"}</span></summary>${rows.map(rowHtml).join("")}
+            ${can() && !l.fixed && n ? `<p style="margin:12px 0 0"><button class="btn" type="button" data-add="${esc(n)}">+ 여기에 더하기</button></p>` : ""}</details>`; }).join("")}
+        ${hidden ? `<p class="muted" style="margin-top:12px">모든 시간에 오지 않는다고 답한 ${hidden}명은 뺐어요.</p>` : ""}`;
+    }
+
+    const staffHtml = (message = "") => `<p class="lead">모든 화면에서 고르는 선생님 이름이에요. 시트의 高쌤 탭과 같아요.</p>
+      ${data.canEdit ? `<form class="list-find" id="staff-form"><input class="input" id="staff-name" placeholder="더할 선생님 이름" aria-label="더할 선생님 이름" maxlength="20" required><button class="btn primary" type="submit">더하기</button></form>` : `<p class="muted">이름을 더하려면 관리자 비밀번호로 열어 주세요.</p>`}
+      <p class="muted" id="staff-note" role="status">${esc(message)}</p>
+      <div class="card tags">${data.staff.map((p) => `<span class="tag">${esc(p.name)}</span>`).join("")}</div>
+      <p style="margin:12px 0 0"><a class="btn" href="../attend/">참석 여부 적기</a></p>`;
+
+    function draw(message = "", bad = false) {
+      if (key !== "staff" && !data.lists[key]) key = "supplies";
+      const tabs = [...Object.entries(data.lists).map(([k, l]) => [k, l.title]), ["staff", "선생님 명단"]];
+      const n = total();
+      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">준비 목록</h1>
+          <p class="muted" style="margin:0">고친 뒤 저장을 누르면 구글 시트에도 들어가요.</p></div>
+        ${data.warnings?.length ? `<div class="notice-box">${data.warnings.map(esc).join("<br>")}</div>` : ""}
+        <div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="tab" type="button" role="tab" data-list="${k}" aria-selected="${k === key}">${esc(t)}${waiting(k) ? " •" : ""}</button>`).join("")}</div>
+        <section style="margin-top:8px"><h2>${esc(tabs.find(([k]) => k === key)[1])}</h2>${key === "staff" ? staffHtml() : listHtml()}</section>
+        <div class="cta-bar" ${n || message ? "" : "hidden"}><div class="q-save"><span class="${bad ? "error" : "muted"}" id="note" role="status">${esc(message || `${n}개 저장 전`)}</span>${n ? `<button class="btn" type="button" id="undo">모두 되돌리기</button><button class="btn primary" id="save" type="button">저장</button>` : ""}</div></div>`;
+      app.querySelector(`[data-list="${key}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+    const redraw = (...a) => { const y = scrollY; draw(...a); scrollTo(0, y); };
+
+    app.addEventListener("toggle", (e) => {
+      const g = e.target.dataset?.group;
+      if (g === undefined || !e.target.isConnected) return;
+      if (e.target.open) opened.add(g); else opened.delete(g);
+    }, true);
+
+    app.addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t || !data) return;
+      const d = t.dataset;
+      if (d.list) { key = d.list; open = ""; find = ""; empty = false; history.replaceState(null, "", `#${key}`); draw(); app.querySelector(`[data-list="${key}"]`).focus({ preventScroll: true }); }
+      else if (d.open) { open = open === d.open ? "" : d.open; redraw(); app.querySelector(`[data-row="${CSS.escape(d.open)}"] ${open ? ".picker .input" : "[data-open]"}`)?.focus({ preventScroll: true }); }
+      else if (d.owner) {
+        const box = t.closest("[data-pick-for]"), f = box.dataset.pickFor, id = box.dataset.id;
+        const v = toggleName(now(rowOf(id))[f], d.owner);
+        change(id, { [f]: v });
+        app.querySelector(`.input[data-f="${f}"][data-id="${CSS.escape(id)}"]`).value = v;
+        t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
+        bar();
+      }
+      else if (d.add !== undefined) {
+        const l = list(), r = { id: `new${++seq}`, row: 0 };
+        for (const f of l.fields) r[f.key] = "";
+        if (l.group) r[l.group] = d.add || (key === "night" ? l.fields[0].options[0] : "");
+        draft().adds.unshift(r); open = r.id; redraw();
+        const el = app.querySelector(`[data-row="${r.id}"]`);
+        el.scrollIntoView({ block: "center" }); el.querySelector(".picker .input").focus({ preventScroll: true });
+      }
+      else if (d.remove) { const r = rowOf(d.remove); if (r.id) draft().adds = draft().adds.filter((x) => x !== r); else { draft().removes.add(d.remove); draft().edits.delete(d.remove); } open = ""; redraw(); }
+      else if (d.keep) { draft().removes.delete(d.keep); redraw(); }
+      else if (d.past !== undefined) { for (const r of list().rows) if (old(r)) { draft().removes.add(idOf(r)); draft().edits.delete(idOf(r)); } redraw(); }
+      else if (d.side) { side = d.side; redraw(); }
+      else if (d.fill) {
+        for (const raw of list().rows) { const r = now(raw); if (d.fill === "bus" ? r.bus && !r.go : r.go && !r.back && r.to === "d3am") change(idOf(raw), d.fill === "bus" ? { go: "교회 버스" } : { back: r.go }); }
+        redraw();
+      }
+      else if (d.empty !== undefined) { empty = !empty; redraw(); }
+      else if (t.id === "undo") { if (confirm("저장하지 않은 내용을 모두 되돌릴까요?")) { for (const k of Object.keys(drafts)) delete drafts[k]; open = ""; redraw(); } }
+      else if (t.id === "save") save();
+    });
+
+    async function save() {
+      app.inert = true; document.getElementById("note").textContent = "저장하는 중…";
+      const mine = key, missed = [];
+      try {
+        for (const k of Object.keys(drafts).filter(waiting)) {
+          key = k; // 줄을 찾는 도구가 지금 목록을 본다
+          const d = draft(), plain = (r) => Object.fromEntries(list().fields.map((f) => [f.key, r[f.key] || ""]));
+          const r = await callServer(endpoint, { action: "listSave", password: pw, key: k,
+            edits: [...d.edits].map(([id, next]) => { const x = rowOf(id); return { row: x.row, before: plain(x), next }; }),
+            removes: [...d.removes].map((id) => { const x = rowOf(id); return { row: x.row, before: plain(x) }; }), adds: d.adds.map(plain).reverse() });
+          data.lists[k].rows = r.rows; delete drafts[k]; missed.push(...r.conflicts.map((c) => c.split("\n")[0]));
+        }
+        key = mine; open = "";
+        redraw(missed.length ? `시트에서 먼저 바뀐 것은 저장하지 않았어요: ${missed.join(", ")}` : "저장했어요", !!missed.length);
+      } catch (err) { if (mine !== key) open = ""; redraw(err.message, true); }
+      app.inert = false;
+    }
+
+    // 글을 적는 동안에는 화면을 다시 그리지 않고 아래 저장 줄만 바꾼다
+    function bar() {
+      const n = total(), note = document.getElementById("note");
+      if (!n || !document.getElementById("save")) return redrawKeep();
+      note.className = "muted"; note.textContent = `${n}개 저장 전`;
+    }
+    function redrawKeep() {
+      const el = document.activeElement, { f, id } = el?.dataset || {}, at = el?.selectionStart;
+      const picks = [...app.querySelectorAll(".name-pick[open]")].map((x) => x.querySelector("[data-pick-for]").dataset.pickFor);
+      redraw();
+      picks.forEach((p) => { const x = app.querySelector(`[data-pick-for="${p}"]`); if (x) x.parentElement.open = true; });
+      if (!f) return;
+      const next = app.querySelector(`.picker [data-f="${f}"][data-id="${CSS.escape(id)}"]`) || app.querySelector(`[data-f="${f}"][data-id="${CSS.escape(id)}"]`);
+      next?.focus({ preventScroll: true });
+      if (at != null) try { next.setSelectionRange(at, at); } catch { /* 고르는 칸 */ }
+    }
+    app.addEventListener("input", (e) => {
+      if (e.target.id === "find") { find = e.target.value.trim(); if (e.isComposing) return; const at = e.target.selectionStart, v = e.target.value; redraw(); const x = document.getElementById("find"); if (x) { x.value = v; x.focus(); x.setSelectionRange(at, at); } return; }
+      const { f, id } = e.target.dataset;
+      if (!f) return;
+      change(id, { [f]: e.target.type === "checkbox" ? (e.target.checked ? "✓" : "") : e.target.value.trim() });
+      // 한글을 조합하는 중에 다시 그리면 글자가 깨진다
+      if (e.isComposing) { if (document.getElementById("save")) bar(); return; }
+      bar();
+    });
+    app.addEventListener("compositionend", (e) => { if (e.target.id === "find") { find = e.target.value.trim(); redraw(); const x = document.getElementById("find"); x?.focus(); x?.setSelectionRange(find.length, find.length); } else if (e.target.dataset.f) setTimeout(bar); });
+
+    app.addEventListener("submit", async (e) => {
+      if (e.target.id !== "staff-form") return;
+      e.preventDefault();
+      const name = document.getElementById("staff-name").value.trim(), note = document.getElementById("staff-note");
+      app.inert = true; note.className = "muted"; note.textContent = "더하는 중…";
+      try { data.staff = (await callServer(endpoint, { action: "staffAdd", password: pw, name })).people; redraw(); document.getElementById("staff-note").textContent = `${name} 선생님을 더했어요. 참석 여부도 적어 주세요.`; }
+      catch (err) { note.className = "error"; note.textContent = err.message; }
+      app.inert = false;
+    });
+
+    async function unlock(password) {
+      const error = document.getElementById("error"), btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "불러오는 중…";
+      try {
+        data = await callServer(endpoint, { action: "lists", password });
+        pw = password; sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
+        document.getElementById("logout").hidden = false;
+        draw();
+      } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+    document.getElementById("logout").addEventListener("click", (e) => {
+      e.preventDefault();
+      if (total() && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return;
+      for (const k of Object.keys(drafts)) delete drafts[k];
+      sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload();
+    });
+    addEventListener("hashchange", () => { if (data) { key = location.hash.slice(1); open = ""; draw(); } });
+    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem("teacher-pw");
+    if (saved) unlock(saved);
+  </script>
+</body>
+</html>
