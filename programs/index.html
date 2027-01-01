@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/#programs">← 수련회 한눈에</a>
-    <nav class="nav"><a href="../plan/">액션플랜</a><a href="../print/#programs">PDF</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+    <nav class="nav"><a href="../plan/">타임스케줄</a><a href="../print/#programs">PDF</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>프로그램 일정</h1>
       <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 고쳐요.</p>
@@ -21,6 +21,8 @@
     import { loadCamp, callServer, esc } from "../assets/common.js";
     import { lockPage } from "../assets/lock.js";
     import { makePdf } from "../assets/pdf.js";
+    import { namePicker, toggleName } from "../assets/people.js";
+    import { slotOf } from "../assets/plan.js";
     import { DATES, STATES, STATE_NOTE, dayLabel, minutes, clockOf, flowOf, overlaps, wrongSlots, facts, parts, planPage, hasPlan } from "../assets/programs.js";
 
     const app = document.getElementById("app");
@@ -58,7 +60,7 @@
           ${input("start", "시작", 'type="time" required')}<div class="field"><label for="f-end">끝</label><input class="input" id="f-end" data-key="end" type="time" value="${d.end === "24:00" ? "00:00" : esc(d.end)}" required></div></div>
         <div id="check"></div>
         <div class="field"><label for="f-state">상태</label><select class="input" id="f-state" data-key="state">${STATES.map((s) => `<option ${s === d.state ? "selected" : ""}>${s}</option>`).join("")}</select><p class="muted" id="state-note" style="margin:6px 0 0"></p></div>
-        <div class="two">${input("place", "장소")}${input("owner", "담당")}</div>
+        ${input("place", "장소")}${input("owner", "담당")}<div class="tags" id="owners" style="margin:-4px 0 14px"></div>
         <details ${d.id ? "open" : ""}><summary>세부계획</summary>${FIELDS.map(([k, l]) => input(k, l)).join("")}
           ${AREAS.map(([k, l, n]) => `<div class="field"><label for="f-${k}">${l}</label>${k === "flow" ? `<p class="muted" style="margin:0 0 6px">한 줄에 "10분 | 할 일"처럼 적으면 시작 시각부터 이어서 계산해요.</p>` : ""}<textarea class="input" id="f-${k}" data-key="${k}" rows="${n}">${esc(d[k])}</textarea></div>`).join("")}</details>
         <p class="error" role="alert">${esc(error)}</p>
@@ -73,6 +75,8 @@
       const clash = ok ? overlaps(d, t.programs) : [];
       box.innerHTML = `${ok ? `<p class="muted">길이 ${length}분</p>` : `<p class="error">끝 시각은 시작보다 늦어야 해요.</p>`}${clash.length ? `<p class="error">겹치는 프로그램: ${clash.map((x) => `${x.start}~${x.end} ${esc(x.title)}`).join(", ")}</p>` : ""}${flow.total && flow.total !== length ? `<p class="error">진행 흐름을 더하면 ${flow.total}분이에요. 길이와 맞춰 주세요.</p>` : ""}`;
       document.getElementById("state-note").textContent = STATE_NOTE[d.state];
+      const first = ok ? minutes(d.start) : 0, slots = ok ? [...new Set(Array.from({ length: Math.ceil(length / 30) }, (_, i) => slotOf(DATES.indexOf(d.date), clockOf(first + i * 30))))] : [];
+      document.getElementById("owners").innerHTML = namePicker(t.people.staff, d.owner, slots);
     }
 
     function card(p) {
@@ -85,7 +89,7 @@
       const list = t.programs.filter((p) => p.date === DATES[day]), gone = list.filter((p) => p.state === "뺌");
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">프로그램 일정</h1>
-          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요. ${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 액션플랜, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
+          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요. ${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 타임스케줄, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
         ${notes.length ? `<div class="card att-note" role="status"><b>저장했어요</b><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
         <div class="tabs">${DATES.map((d, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${dayLabel(d)}</button>`).join("")}</div>
         ${list.filter((p) => p.state !== "뺌").map(card).join("")}
@@ -103,6 +107,7 @@
       if (!b || !t) return;
       if (d.day && leave()) { day = +d.day; open = ""; draft = null; notes = []; draw(); }
       else if (d.open && leave()) { open = open === d.open ? "" : d.open; draft = null; notes = []; history.replaceState(null, "", open ? `#${open}` : location.pathname); draw(); keep(open); }
+      else if (d.owner) { draft.owner = toggleName(draft.owner, d.owner); document.getElementById("f-owner").value = draft.owner; check(); }
       else if (d.edit) { edit(find(d.edit)); notes = []; draw(); keep(d.edit); }
       else if ("new" in d) { edit({ id: "", date: DATES[day], start: "", end: "", title: "", state: "제안", flow: "" }); open = ""; notes = []; draw(); document.getElementById("f-title").focus(); }
       else if ("cancel" in d && leave()) { const id = draft.id; draft = null; draw(); keep(id); }
