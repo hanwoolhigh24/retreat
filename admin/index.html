@@ -28,6 +28,7 @@
 
   <script type="module">
     import { callServer, copyText, esc } from "../assets/common.js";
+    import { AUTO } from "../assets/progress.js";
     import { answered } from "../assets/questions.js";
 
     const KEY = "admin-pw";
@@ -59,7 +60,7 @@
     ];
     const TEACHER = [
       { key: "briefing", title: "브리핑", of: list("", "", [text("title", "제목"), list("items", "내용", area("", "내용"), "내용")], "브리핑") },
-      { key: "timeline", title: "준비 타임라인", of: list("", "", [{ key: "due", label: "마감일", type: "date" }, text("title", "할 일"), text("owner", "담당"), { key: "status", label: "상태", type: "select", options: [["todo", "예정"], ["doing", "진행중"], ["done", "완료"]] }], "할 일") },
+      { key: "timeline", title: "준비 타임라인", of: list("", "", [{ key: "due", label: "마감일", type: "date" }, text("title", "할 일"), text("owner", "담당"), { key: "status", label: "상태", type: "select", options: [["todo", "예정"], ["doing", "진행중"], ["done", "완료"]] }, { key: "auto", label: "자동으로 볼 자료 (완료는 위의 상태에서 직접 표시할 수 있어요)", type: "select", options: AUTO }, text("memo", "한 줄 메모")], "할 일") },
       { key: "budget", title: "예산", of: [area("note", "안내 문구 (항목 이름은 회계 장부의 분류와 같게 적어야 결산이 붙어요. 두 분류를 합치려면 +로 이어 적어요.)"), list("income", "수입", money, "수입 항목"), list("expense", "지출", money, "지출 항목")] },
     ];
 
@@ -74,7 +75,7 @@
       const v = esc(value);
       const input = {
         area: `<textarea class="input" id="${id}" rows="3">${v}</textarea>`,
-        select: `<select class="input" id="${id}">${(of.options || []).map(([k, l]) => `<option value="${k}" ${k === value ? "selected" : ""}>${l}</option>`).join("")}</select>`,
+        select: `<select class="input" id="${id}">${(of.options || []).map(([k, l]) => `<option value="${k}" ${k === (value || "") ? "selected" : ""}>${l}</option>`).join("")}</select>`,
         number: `<input class="input" id="${id}" inputmode="numeric" value="${value == null ? "" : Number(value).toLocaleString("ko-KR")}" placeholder="미정">`,
       }[of.type] || `<input class="input" id="${id}" type="${of.type}" value="${v}">`;
       const el = make(`<div class="field"><label for="${id}">${esc(of.label)}</label>${input}</div>`);
