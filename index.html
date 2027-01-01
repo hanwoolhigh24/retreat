@@ -84,9 +84,10 @@
           <div class="card">
             <h3 style="margin:0 0 10px;font-size:16px">준비물${edit("packing")}</h3>
             <div class="tags">${packing.map((p) => `<span class="tag">${esc(p)}</span>`).join("")}</div>
+            ${camp.packingNote ? `<p class="pre" style="margin:12px 0 0;font-size:14px">${esc(camp.packingNote)}${edit("packingNote")}</p>` : ""}
             ${camp.banned?.length ? `<h3 style="margin:22px 0 10px;font-size:16px">금지물품${edit("banned")}</h3>
             <div class="tags">${camp.banned.map((b) => `<span class="tag no">${esc(b)}</span>`).join("")}</div>` : ""}
-            ${camp.packingNote ? `<p class="pre" style="margin:12px 0 0;font-size:14px">${esc(camp.packingNote)}${edit("packingNote")}</p>` : ""}
+            ${camp.bannedNote ? `<p class="pre" style="margin:12px 0 0;font-size:14px">${esc(camp.bannedNote)}${edit("bannedNote")}</p>` : ""}
           </div>
           <div class="card">
             <h3 style="margin:0 0 10px;font-size:16px">문의${edit("contacts")}</h3>
