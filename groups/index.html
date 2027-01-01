@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>조편성</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 수련회 한눈에</a>
+    <nav class="nav"><a href="../rooms/">방 배정</a><a href="../print/#groups">출력물</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>조편성</h1>
+      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 정해요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
+      <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+    import { LABELS, names as slotNames, missing } from "../assets/slots.js";
+
+    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const app = document.getElementById("app"), SLOTS = Object.keys(LABELS);
+    let pw, data, clean, filter = "학생", editing = "";
+    const picked = new Set();
+    const dirty = () => data && JSON.stringify(data.groups) !== clean;
+    addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
+
+    const isStaff = (role) => /쌤$/.test(role);
+    const person = (n) => data.people.find((p) => p.label === n);
+    const groupOf = (n) => data.groups.find((g) => g.members.some((m) => m.name === n));
+    const memberOf = (n) => data.groups.flatMap((g) => g.members).find((m) => m.name === n);
+    const about = (p) => (!p ? "명단에 없음" : p.kind !== "학생" ? p.kind : `고${p.grade} ${p.gender}`);
+    const off = (p) => (p ? SLOTS.filter((k) => p.slots[k] === "×") : []);
+    const note = (p) => { const o = off(p); return !o.length ? "" : o.length === SLOTS.length ? "모두 불참" : `${slotNames(o)} 불참`; };
+    const room = (p) => (p?.room ? (/^\d+$/.test(p.room) ? `${p.room}호` : p.room) : "");
+    const FILTERS = { 학생: (p) => p.kind === "학생", 남학생: (p) => p.gender === "남", 여학생: (p) => p.gender === "여", 선생님: (p) => p.kind !== "학생" };
+    const kids = (g) => g.members.filter((m) => !isStaff(m.role));
+    const count = (g, test) => kids(g).filter((m) => person(m.name) && test(person(m.name))).length;
+    const spare = () => data.people.filter((p) => p.kind === "학생" && !groupOf(p.label) && off(p).length < SLOTS.length);
+
+    function problems() {
+      const list = [];
+      for (const g of data.groups) {
+        for (const m of g.members) if (!person(m.name)) list.push(`${g.name}: "${m.name}" 이름이 명단에 없어요.`);
+        for (const m of g.members.filter((x) => isStaff(x.role))) { const o = off(person(m.name)); if (o.length) list.push(`${g.name}: ${m.name} ${m.role}은 ${slotNames(o)}에 오지 않아요.`); }
+        if (kids(g).length && !g.members.some((m) => m.role === "리더쌤")) list.push(`${g.name}: 리더쌤이 없어요.`);
+      }
+      const size = data.groups.map((g) => kids(g).length);
+      if (Math.max(...size) - Math.min(...size) > 2) list.push(`조마다 학생 수가 ${Math.min(...size)}명에서 ${Math.max(...size)}명까지 달라요.`);
+      return list;
+    }
+
+    const chip = (n) => { const p = person(n), x = [about(p), note(p)].filter(Boolean).join(" · ");
+      return `<button type="button" class="tag person" data-person="${esc(n)}" aria-pressed="${picked.has(n)}" ${off(p).length === SLOTS.length ? "disabled" : ""}>${esc(n)} <small>${esc(x)}</small></button>`; };
+
+    function memberHtml(m) {
+      const p = person(m.name), sub = [about(p), room(p), note(p)].filter(Boolean).join(" · ");
+      if (!data.canEdit) return `<div class="duty-row"><b class="muted">${esc(m.role)}</b><span><b>${esc(m.name)}</b> <span class="muted">${esc(sub)}</span></span></div>`;
+      const on = editing === m.name;
+      return `<div class="member"><button type="button" class="member-name" data-edit="${esc(m.name)}" aria-expanded="${on}"><span class="muted">${esc(m.role)}</span><b>${esc(m.name)}</b><small>${esc(sub)}</small></button>
+        ${on ? `<div class="picker"><p class="muted">구분</p><div class="tags">${data.roles.filter((r) => !p || isStaff(r) === (p.kind !== "학생")).map((r) => `<button type="button" class="tag person" data-role="${r}" aria-pressed="${r === m.role}" ${r === "리더쌤" && r !== m.role && missing(p, SLOTS, true).blocked ? "disabled" : ""}>${r}</button>`).join("")}</div>
+          <p class="muted">다른 조로</p><div class="tags">${data.groups.map((g) => `<button type="button" class="tag person" data-to="${esc(g.name)}" ${g === groupOf(m.name) ? "disabled" : ""}>${esc(g.name)}</button>`).join("")}<button type="button" class="tag person" data-to="">조에서 빼기</button></div></div>` : ""}</div>`;
+    }
+
+    function draw(message = "", bad = false) {
+      const wait = data.people.filter((p) => !groupOf(p.label)), shown = wait.filter(FILTERS[filter]), issues = problems(), left = spare().length, edit = data.canEdit, d = dirty();
+      const order = (m) => data.roles.indexOf(m.role);
+      app.innerHTML = `
+        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">${data.groups.length}개 조</span><h1 style="font-size:26px">조편성</h1>
+          <p class="muted" style="margin:0">${edit ? "이름을 고른 뒤 조의 '여기로'를 누르세요. 조에 있는 이름을 누르면 구분과 조를 바꿔요." : "여기서는 볼 수만 있어요. 정하려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
+        ${issues.length ? `<div class="notice-box"><b>확인할 것 ${issues.length}</b><br>${issues.map(esc).join("<br>")}</div>` : ""}
+        ${edit ? `<section style="margin-top:20px"><h2>아직 조가 없는 사람 <span class="muted">${wait.length} / ${data.people.length}</span></h2>
+          <div class="tabs">${Object.keys(FILTERS).map((f) => `<button class="tab" type="button" data-filter="${f}" aria-selected="${f === filter}">${f} ${wait.filter(FILTERS[f]).length}</button>`).join("")}</div>
+          <div class="card tags">${shown.map((p) => chip(p.label)).join("") || `<span class="muted">${data.people.some(FILTERS[filter]) ? "모두 조가 있어요." : "신청한 학생이 아직 없어요."}</span>`}</div>
+          ${left ? `<p style="margin:12px 0 0"><button class="btn" type="button" id="spread">남은 학생 ${left}명 골고루 넣기</button> <span class="muted">학년과 성별이 고르게 섞여요. 저장 전에 옮길 수 있어요.</span></p>` : ""}</section>`
+        : `<p class="muted">조가 정해지지 않은 학생 ${left}명</p>`}
+        <section style="margin-top:28px"><div class="rooms">${data.groups.map((g) => `<div class="card room" id="group-${esc(g.name)}">
+          <div class="room-head"><b>${esc(g.name)}</b><span class="muted">학생 ${kids(g).length}명</span>${edit ? `<button class="btn" type="button" data-put="${esc(g.name)}" ${picked.size ? "" : "hidden"}>여기로</button>` : ""}</div>
+          <p class="muted" style="margin:0 0 8px">남 ${count(g, (p) => p.gender === "남")} · 여 ${count(g, (p) => p.gender === "여")} · 고1 ${count(g, (p) => p.grade === "1")} · 고2 ${count(g, (p) => p.grade === "2")} · 고3 ${count(g, (p) => p.grade === "3")}</p>
+          ${[...g.members].sort((a, b) => order(a) - order(b)).map(memberHtml).join("") || `<p class="muted">아직 아무도 없어요.</p>`}
+          ${edit ? `<input class="input" data-place="${esc(g.name)}" list="places" maxlength="60" placeholder="조모임 장소" aria-label="${esc(g.name)} 조모임 장소" value="${esc(g.place)}" style="margin-top:12px">` : g.place ? `<p style="margin:10px 0 0">조모임 장소: ${esc(g.place)}</p>` : ""}</div>`).join("")}</div>
+          <datalist id="places">${data.places.map((x) => `<option value="${esc(x)}">`).join("")}</datalist></section>
+        ${edit ? `<div class="cta-bar" ${picked.size || d || message ? "" : "hidden"}><div class="q-save"><span class="${bad ? "error" : "muted"}" id="note" role="status">${esc(message || (picked.size ? `${picked.size}명 고름` : "아직 저장하지 않았어요"))}</span>
+          ${picked.size ? `<button class="btn" id="clear" type="button">고르기 취소</button>` : d ? `<button class="btn" id="undo" type="button">되돌리기</button>` : ""}<button class="btn primary" id="save" type="button" ${d ? "" : "disabled"}>저장</button></div></div>` : ""}`;
+    }
+    const redraw = (...a) => { const y = scrollY; draw(...a); scrollTo(0, y); };
+
+    function put(n, g) {
+      const was = memberOf(n), p = person(n), from = groupOf(n);
+      if (from) from.members = from.members.filter((m) => m.name !== n);
+      if (!g) return;
+      const staff = p ? p.kind !== "학생" : isStaff(was?.role || "");
+      let role = was && !["리더쌤", "조장", "부조장"].includes(was.role) ? was.role : staff ? "부리더쌤" : "조원";
+      // 리더가 없는 조에 처음 들어가는 선생님은, 모든 시간에 오면 리더로 둔다
+      if (staff && !g.members.some((m) => m.role === "리더쌤") && !missing(p, SLOTS, true).blocked) role = "리더쌤";
+      g.members.push({ role, name: n });
+    }
+
+    // 학년과 성별이 같은 학생끼리 차례로, 그 학생이 가장 적고 전체도 가장 적은 조에 넣는다
+    function spread() {
+      const list = spare().sort((a, b) => a.gender.localeCompare(b.gender) || a.grade.localeCompare(b.grade));
+      for (const p of list) {
+        const score = (g) => kids(g).length * 10 + count(g, (x) => x.gender === p.gender) * 4 + count(g, (x) => x.grade === p.grade) * 3;
+        put(p.label, [...data.groups].sort((a, b) => score(a) - score(b))[0]);
+      }
+    }
+
+    app.addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t || !data) return;
+      const d = t.dataset;
+      if (d.person) { picked.has(d.person) ? picked.delete(d.person) : picked.add(d.person); redraw(); app.querySelector(`[data-person="${CSS.escape(d.person)}"]`)?.focus({ preventScroll: true }); }
+      else if (d.filter) { filter = d.filter; redraw(); }
+      else if (d.put) { const g = data.groups.find((x) => x.name === d.put); [...picked].forEach((n) => put(n, g)); picked.clear(); redraw(); }
+      else if (d.edit) { editing = editing === d.edit ? "" : d.edit; redraw(); app.querySelector(`[data-edit="${CSS.escape(d.edit)}"]`)?.focus({ preventScroll: true }); }
+      else if (d.role) {
+        const g = groupOf(editing), m = memberOf(editing);
+        // 리더쌤, 조장, 부조장은 한 자리라 앞사람은 기본 구분으로 내려간다
+        if (["리더쌤", "조장", "부조장"].includes(d.role)) g.members.filter((x) => x.role === d.role).forEach((x) => { x.role = isStaff(d.role) ? "부리더쌤" : "조원"; });
+        m.role = d.role; redraw();
+      }
+      else if (d.to !== undefined) { put(editing, data.groups.find((g) => g.name === d.to)); editing = ""; redraw(); }
+      else if (t.id === "spread") { spread(); redraw(); }
+      else if (t.id === "clear") { picked.clear(); redraw(); }
+      else if (t.id === "undo") { if (confirm("저장하지 않은 내용을 되돌릴까요?")) { data.groups = JSON.parse(clean); editing = ""; redraw(); } }
+      else if (t.id === "save") {
+        app.inert = true; document.getElementById("note").textContent = "저장하는 중…";
+        try {
+          const r = await callServer(endpoint, { action: "groupsSave", password: pw, groups: data.groups, version: data.version });
+          Object.assign(data, { groups: r.groups, version: r.version }); clean = JSON.stringify(data.groups); editing = "";
+          redraw("저장했어요");
+        } catch (err) { redraw(err.message, true); }
+        app.inert = false;
+      }
+    });
+    app.addEventListener("input", (e) => {
+      if (!e.target.dataset.place) return;
+      data.groups.find((g) => g.name === e.target.dataset.place).place = e.target.value.trim();
+      const bar = app.querySelector(".cta-bar");
+      bar.hidden = false; document.getElementById("save").disabled = !dirty(); document.getElementById("note").textContent = "아직 저장하지 않았어요";
+    });
+
+    async function unlock(password) {
+      const error = document.getElementById("error"), btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "불러오는 중…";
+      try {
+        data = await callServer(endpoint, { action: "groups", password });
+        clean = JSON.stringify(data.groups); pw = password;
+        sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
+        document.getElementById("logout").hidden = false;
+        draw();
+      } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+    document.getElementById("logout").addEventListener("click", (e) => {
+      e.preventDefault();
+      if (dirty() && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return;
+      data = null; sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload();
+    });
+    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem("teacher-pw");
+    if (saved) unlock(saved);
+  </script>
+</body>
+</html>
