@@ -13,7 +13,7 @@
       <a class="brand" href="../" id="brand">수련회 한눈에</a>
       <nav class="nav" id="nav" hidden>
         <a href="#counts">신청·참석</a>
-        <a href="#plan">액션플랜</a>
+        <a href="#plan">타임스케줄</a>
         <a href="../print/">출력물</a>
         <a href="#briefing">브리핑</a>
         <a href="#timeline">타임라인</a>
@@ -117,11 +117,11 @@
     /* ---------- 액션플랜이 얼마나 찼는지와 남은 일 ---------- */
     function renderPlan(t) {
       const c = checkPlan(t, teacherDays(t, camp)), n = (k) => c.issues.filter((i) => i.kind === k);
-      document.getElementById("plan").innerHTML = `<h2>액션플랜</h2><p class="lead">시트의 일차별 액션플랜이 다 차면 프로그램 준비가 끝나요.</p>
+      document.getElementById("plan").innerHTML = `<h2>일자별 타임스케줄</h2><p class="lead">시간대별 프로그램과 선생님 역할이에요. 칸이 다 차면 프로그램 준비가 끝나요.</p>
         <div class="card">${c.days.map((d) => `<div>${esc(d.label)} <b>${d.made ? `${c.percent(d)}%` : "시작 전"}</b><div class="bar"><i style="width:${c.percent(d)}%"></i></div></div>`).join("")}
           ${n("일정").map((i) => `<div class="prayer"><b>${esc(i.day)}</b>${esc(i.text)}</div>`).join("")}
           <p class="muted" style="margin:10px 0">${["담당자", "장소", "참석과 어긋남", "시트"].filter((k) => n(k).length).map((k) => `${{ 담당자: "담당자 없음", 장소: "장소 없음", 시트: "시트에서 고칠 것" }[k] || k} ${n(k).length}`).join(" · ")}</p>
-          <a class="btn primary" href="../plan/">액션플랜 보고 채우기</a> ${pdfLink("plan")}</div>`;
+          <a class="btn primary" href="../plan/">타임스케줄 보고 정하기</a> ${pdfLink("plan")}</div>`;
     }
 
     /* ---------- 조편성. 조와 이름은 시트에서 정하고, 학년·성별·참석·숙소는 자동으로 붙는다 ---------- */
