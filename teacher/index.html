@@ -18,6 +18,7 @@
         <a href="#programs">프로그램</a>
         <a href="#pastor">말씀 방향</a>
         <a href="../worship/">예배·콘티</a>
+        <a href="#groups">조편성</a>
         <a href="#place">배치도·방</a>
         <a href="#roles">역할</a>
         <a href="#supplies">물품</a>
@@ -82,10 +83,32 @@
     const nameList = (title, people, none, options) => `<details class="card group"><summary>${title} ${people.length}명</summary>
       ${people.length ? `${attendTable(people, options)}<p class="muted" style="margin:8px 0 0">● 참석, × 안 함, – 미정</p>` : `<p class="muted">${none}</p>`}</details>`;
 
+    /* ---------- 조편성. 조와 이름은 시트에서 정하고, 학년·성별·참석·숙소는 자동으로 붙는다 ---------- */
+    const GROUP_DAYS = [["11일", ["d1am", "d1pm", "d1ev"]], ["12일", ["d2am", "d2pm", "d2ev"]], ["13일", ["d3am"]]];
+    function groupsHtml(groups, sheetUrl) {
+      const list = groups?.list || [], waiting = groups?.waiting || [];
+      const names = list.map((p) => p.name);
+      const isTeacher = (p) => /쌤$/.test(p.role);
+      const where = (p) => (p.room ? esc(/^\d+$/.test(p.room) ? `${p.room}호` : p.room) : `<span class="pending">미정</span>`);
+      const warn = (p) => (!p.known ? "명단에 없는 이름" : names.filter((n) => n === p.name).length > 1 ? "두 번 들어감" : "");
+      const row = (p) => `<tr><td><b>${esc(p.name)}</b><div class="muted">${esc(join(p.role, p.grade && `고${p.grade}`, p.gender))}</div>${warn(p) ? `<div class="late-note">${warn(p)}</div>` : ""}</td>
+        ${GROUP_DAYS.map(([d, keys]) => `<td class="marks" aria-label="${d} ${keys.map((k) => ({ "●": "참석", "×": "불참" }[p.answers[k]] || "미정")).join(", ")}">${keys.map((k) => p.answers[k] || "–").join("")}</td>`).join("")}<td>${where(p)}</td></tr>`;
+      const cards = [...groupBy(list, "group")].map(([g, all]) => {
+        const kids = all.filter((p) => !isTeacher(p)), n = (x) => kids.filter((p) => p.gender === x).length;
+        return `<details class="card group"><summary>${esc(g)} 학생 ${kids.length}명 <span class="muted">남 ${n("남")} · 여 ${n("여")}</span></summary>
+          <div class="table-wrap"><table class="group-table"><thead><tr><th>이름</th>${GROUP_DAYS.map(([d]) => `<th>${d}</th>`).join("")}<th>숙소</th></tr></thead>
+          <tbody>${[...all.filter(isTeacher), ...kids].map(row).join("")}</tbody></table></div></details>`;
+      }).join("");
+      return `<h2>조편성</h2><p class="lead">조와 이름은 시트의 조편성 탭에서 정해요. 참석과 숙소는 자동으로 따라와요.</p>
+        ${cards ? `${cards}<p class="muted" style="margin:8px 0 0">하루에 오전, 오후, 저녁 순서예요. ● 참석, × 불참, – 미정</p>` : `<div class="card muted">아직 조를 정하지 않았어요.</div>`}
+        ${waiting.length ? `<details class="card group"><summary>아직 조가 없는 학생 ${waiting.length}명</summary><p>${waiting.map((p) => `${esc(p.name)} <span class="muted">${esc(join(p.grade && `고${p.grade}`, p.gender))}</span>`).join(", ")}</p></details>` : ""}
+        ${sheetUrl ? `<p style="margin:12px 0 0"><a class="btn" href="${esc(sheetUrl)}" target="_blank" rel="noopener">구글 시트 열기</a></p>` : ""}`;
+    }
+
     /* ---------- 타임라인과 프로그램별 준비. 안내 페이지의 새 내용이 오면 다시 그린다 ---------- */
     function renderProgress(t) {
       const d = { quiz, pastor: t.pastor || {}, counts: t.counts, open: camp.register.open, schedule: camp.schedule, timeline: t.timeline,
-        worship: t.tabs.worship, songs: t.songs || [], roles: t.tabs.roles, rooms: t.rooms || [] };
+        worship: t.tabs.worship, songs: t.songs || [], roles: t.tabs.roles, rooms: t.rooms || [], groups: t.groups };
       const left = (due) => { const g = daysUntil(camp.meta.start) - daysUntil(due); return g > 0 ? `D-${g}` : "D-DAY"; };
       const note = (v) => (v ? `<div class="task-note">${esc(v)}</div>` : "");
       document.getElementById("timeline-body").innerHTML = `<div class="card table-wrap"><table>
@@ -151,6 +174,8 @@
           <p class="lead">담당 교역자가 알려 주신 내용 전문이에요. 답이 바뀌면 여기도 바뀌어요.</p>
           ${answersHtml(quiz, t.pastor || {})}
         </section>
+
+        <section id="groups">${groupsHtml(t.groups, t.sheetUrl)}</section>
 
         <section id="place"></section>
 
@@ -322,7 +347,6 @@
 
     const later = [
       { title: "큐시트", status: "프로그램이 확정되면 시간, 담당, 장소, 준비물을 채워요" },
-      { title: "조편성", status: "신청이 마감되면 채워요" },
     ];
 
     async function load(pw) {
@@ -332,7 +356,7 @@
       }
       const r = await callServer(endpoint, { action: "teacher", password: pw });
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
-      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: r.tabs, rooms: r.rooms, groups: r.groups, counts: r.counts, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
 
     async function unlock(pw) {
