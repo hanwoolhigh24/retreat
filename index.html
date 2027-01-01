@@ -156,7 +156,7 @@
       </section>
 
       <section id="prayer">
-        <h2>함께 기도해 주세요 <a class="edit" href="admin/#prayers">수정</a></h2>
+        <h2>함께 기도해 주세요${edit("prayers")}</h2>
         <div class="card">
           ${prayers.map((p) => `<div class="prayer"><b>${esc(p.who)}</b>${esc(p.text)}</div>`).join("")}
         </div>
