@@ -39,7 +39,7 @@
     }));
 
     function render(camp) {
-    const { meta, venue, fee, contacts, packing, schedule, verses, meals, notices, prayers } = camp;
+    const { meta, venue, fee, contacts, packing, schedule, verses, notices, prayers } = camp;
     document.title = `${meta.label} 안내`;
     document.getElementById("brand").textContent = meta.label;
 
@@ -116,7 +116,7 @@
       </section>
 
       <section id="word">
-        <h2>말씀과 암송${edit("verses")}</h2>
+        <h2>예배 말씀${edit("verses")}</h2>
         <div class="card">
           ${verses.map((v) => `
             <div class="verse-item">
@@ -125,16 +125,6 @@
               ${v.ref ? `<div class="muted">${esc(v.ref)}</div>` : ""}
               ${v.message ? `<div class="pre">${esc(v.message)}</div>` : ""}
               ${leaders(v.service) ? `<div class="leaders">${leaders(v.service)}</div>` : ""}
-            </div>`).join("")}
-        </div>
-        <h3 style="font-size:16px;margin:20px 0 8px">식사 암송 구절${edit("meals")}</h3>
-        <p class="lead">식사 전에 함께 암송해요.</p>
-        <div class="card">
-          ${meals.map((m) => `
-            <div class="verse-item">
-              <div class="svc">${esc(m.meal)}</div>
-              <div class="ttl">${pending(m.ref)}</div>
-              ${m.text ? `<div class="muted pre">${esc(m.text)}</div>` : ""}
             </div>`).join("")}
         </div>
       </section>
@@ -166,7 +156,7 @@
       </section>
 
       <section id="prayer">
-        <h2>함께 기도해 주세요${edit("prayers")}</h2>
+        <h2>함께 기도해 주세요 <a class="edit" href="admin/#prayers">수정</a></h2>
         <div class="card">
           ${prayers.map((p) => `<div class="prayer"><b>${esc(p.who)}</b>${esc(p.text)}</div>`).join("")}
         </div>
