@@ -19,12 +19,13 @@
 
   <script type="module">
     import { callServer, esc, daysUntil } from "../assets/common.js";
+    import { LABELS, ALL, BEFORE, needSlots, needText, names as slotNames, missing } from "../assets/slots.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
     const app = document.getElementById("app");
     const PARTS = { owner: "리더", helpers: "팀원" };
     let pw, data, picking = 0, part = "owner", onlyEmpty = false, opened = new Set();
-    // 고쳤지만 아직 저장하지 않은 줄: 줄 번호 → 고치기 전 { owner, helpers, due }
+    // 고쳤지만 아직 저장하지 않은 줄: 줄 번호 → 고치기 전 { owner, helpers, due, need }
     let before = new Map();
     addEventListener("beforeunload", (e) => { if (before.size) e.preventDefault(); });
 
@@ -32,15 +33,16 @@
     const rowOf = (n) => data.rows.find((r) => r.row === n);
     const needs = (r) => !r.owner && r.status !== "해당없음"; // 아직 리더를 정해야 하는 일
     const load = (name) => data.rows.filter((r) => [...split(r.owner), ...split(r.helpers)].includes(name)).length;
-    const coming = (p) => {
-      const v = Object.values(p.slots);
-      return v.every((x) => x === "●") ? "" : v.every((x) => x === "×") ? "불참" : v.every((x) => !x) ? "참석 미정" : "일부 참석";
-    };
+    const personOf = (name) => data.people.find((p) => p.name === name);
+    const coming = (m) => [m.off.length ? "일부 불참" : "", m.unknown.length ? "미정 있음" : ""].filter(Boolean).join(", ");
+    // 이미 정해진 사람 가운데 그 시간에 오지 않는 사람
+    const clash = (r) => [...split(r.owner).map((n) => [n, true]), ...split(r.helpers).map((n) => [n, false])]
+      .map(([n, leader]) => ({ n, ...missing(personOf(n), needSlots(r.need), leader) })).filter((x) => x.off.length);
 
     function change(r, next) {
-      const old = before.get(r.row) || { owner: r.owner, helpers: r.helpers, due: r.due };
+      const old = before.get(r.row) || { owner: r.owner, helpers: r.helpers, due: r.due, need: r.need };
       Object.assign(r, next);
-      if (r.owner === old.owner && r.helpers === old.helpers && r.due === old.due) before.delete(r.row); else before.set(r.row, old);
+      if (Object.keys(old).every((k) => r[k] === old[k])) before.delete(r.row); else before.set(r.row, old);
     }
 
     const isDate = (d) => /^\d{4}-\d\d-\d\d$/.test(d);
@@ -52,12 +54,23 @@
       const other = split(r[part === "owner" ? "helpers" : "owner"]);
       // 명단에 없는 이름이 시트에 적혀 있으면 뺄 수 있게 함께 보여 준다
       const extra = chosen.filter((n) => !data.people.some((p) => p.name === n)).map((n) => ({ name: n, note: "명단에 없음" }));
-      const people = [...data.people.map((p) => ({ name: p.name, note: [p.kind === "교역자" ? "교역자" : "", coming(p), load(p.name) ? `${load(p.name)}개` : ""].filter(Boolean).join(", ") })), ...extra];
+      const slots = needSlots(r.need), leader = part === "owner";
+      const people = [...data.people.map((p) => { const m = missing(p, slots, leader); return { name: p.name, m, note: [p.kind === "교역자" ? "교역자" : "", m.blocked ? "불참" : coming(m), load(p.name) ? `${load(p.name)}개` : ""].filter(Boolean).join(", ") }; }), ...extra];
+      // 이미 고른 사람은 불참이어도 뺄 수 있게 눌리도록 둔다
+      const off = (p) => !chosen.includes(p.name) && (other.includes(p.name) || p.m?.blocked);
+      const blocked = people.filter((p) => p.m?.blocked);
+      const byTime = {};
+      blocked.forEach((p) => (byTime[slotNames(p.m.off)] ||= []).push(p.name));
+      const why = Object.entries(byTime).map(([when, list]) => `${list.join(", ")} (${when} 불참)`).join(" · ");
       const same = r.owner ? data.rows.filter((x) => x !== r && x.team === r.team && x.role === r.role && needs(x)) : [];
       return `<div class="picker"><label class="role-due">마감일 <input class="input" type="date" data-due="${r.row}" value="${isDate(r.due) ? r.due : ""}"></label>
-        <div class="tabs">${Object.entries(PARTS).map(([k, label]) => `<button class="tab" type="button" data-part="${k}" aria-selected="${k === part}">${label}</button>`).join("")}</div>
+        <p class="muted">이 일을 하는 시간 ${slots ? "" : "(아직 안 정함)"}</p>
+        <div class="tags need">${[[BEFORE, slots && !slots.length], [ALL, slots?.length === Object.keys(LABELS).length], ...Object.entries(LABELS).map(([k, l]) => [l, slots?.includes(k)])]
+          .map(([l, on]) => `<button type="button" class="tag person" data-need="${l}" aria-pressed="${!!on}">${l}</button>`).join("")}</div>
+        <div class="tabs" style="margin-top:14px">${Object.entries(PARTS).map(([k, label]) => `<button class="tab" type="button" data-part="${k}" aria-selected="${k === part}">${label}</button>`).join("")}</div>
         <p class="muted">${part === "owner" ? "리더는 한 명만 골라요." : "팀원은 여러 명 고를 수 있어요."} 숫자는 지금 맡은 일의 수예요.</p>
-        <div class="tags">${people.map((p) => `<button type="button" class="tag person" data-pick="${esc(p.name)}" aria-pressed="${chosen.includes(p.name)}" ${other.includes(p.name) ? "disabled" : ""}>${esc(p.name)}${p.note ? ` <small>${esc(p.note)}</small>` : ""}</button>`).join("")}</div>
+        <div class="tags">${people.map((p) => `<button type="button" class="tag person" data-pick="${esc(p.name)}" aria-pressed="${chosen.includes(p.name)}" ${off(p) ? "disabled" : ""}>${esc(p.name)}${p.note ? ` <small>${esc(p.note)}</small>` : ""}</button>`).join("")}</div>
+        ${why ? `<p class="why">고를 수 없는 분: ${esc(why)}</p>` : ""}
         ${same.length ? `<button class="btn" type="button" data-spread="${r.row}" style="margin-top:12px">${esc(r.role || r.team)}의 빈 일 ${same.length}개도 ${esc(r.owner)}</button>` : ""}</div>`;
     }
 
@@ -66,7 +79,8 @@
       const skip = r.status === "해당없음";
       return `<div class="role-row" id="row-${r.row}"><div>${esc(r.detail)}<div class="muted">${[r.role, skip ? "작년 해당없음" : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
         <div class="role-who"><span>${r.owner ? `<b>${esc(r.owner)}</b>` : `<span class="muted">리더 미정</span>`}${r.helpers ? `<span class="muted"> · 팀원 ${esc(r.helpers)}</span>` : ""}${before.has(r.row) ? ` <span class="badge doing">저장 전</span>` : ""}
-          <span class="role-date ${late(r) ? "late" : ""}">${r.due ? `마감 ${esc(dateText(r.due))}${late(r) ? " 지남" : ""}` : skip ? "" : "마감일 없음"}</span></span>
+          <span class="role-date ${late(r) ? "late" : ""}">${r.due ? `마감 ${esc(dateText(r.due))}${late(r) ? " 지남" : ""}` : skip ? "" : "마감일 없음"}</span>
+          ${skip ? "" : `<span class="role-date">${r.need ? esc(r.need) : "시간 안 정함"}</span>`}${clash(r).map((x) => `<span class="role-date late">${esc(x.n)}: ${slotNames(x.off)} 불참</span>`).join("")}</span>
           ${data.canEdit ? `<button class="btn" type="button" data-open="${r.row}" aria-expanded="${on}">${on ? "닫기" : r.owner ? "고치기" : "지정"}</button>` : ""}</div>
         ${on ? picker(r) : ""}</div>`;
     }
@@ -77,7 +91,7 @@
       const teams = [...new Set(shown.map((r) => r.team))];
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">조직과 역할</span><h1 style="font-size:26px">역할 담당 지정</h1>
-          <p class="muted" style="margin:0">${data.canEdit ? "'지정'을 누르고 리더와 팀원, 마감일을 정해요. 저장하면 시트의 역할분담 탭에도 들어가요. (리더는 책임자 칸, 팀원은 도우미 칸)" : "여기서는 볼 수만 있어요. 지정하려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
+          <p class="muted" style="margin:0">${data.canEdit ? "'지정'을 누르고 리더와 팀원, 시간, 마감일을 정해요. 그 시간에 오지 않는 선생님은 고를 수 없어요. 저장하면 시트의 역할분담 탭에도 들어가요. (리더는 책임자 칸, 팀원은 도우미 칸)" : "여기서는 볼 수만 있어요. 지정하려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
         <div class="tabs"><button class="tab" type="button" data-only="" aria-selected="${!onlyEmpty}">전체 ${data.rows.length}</button>
           <button class="tab" type="button" data-only="1" aria-selected="${onlyEmpty}">리더 미정 ${todo}</button></div>
         ${teams.map((t) => { const all = data.rows.filter((r) => r.team === t), left = all.filter(needs).length;
@@ -106,6 +120,12 @@
         picking = picking === +d.open ? 0 : +d.open; part = "owner"; draw();
         app.querySelector(`[data-open="${d.open}"]`)?.focus({ preventScroll: true });
       }
+      else if (d.need) {
+        const r = rowOf(picking), now = needSlots(r.need) || [], key = Object.keys(LABELS).find((k) => LABELS[k] === d.need);
+        const next = !key ? d.need : needText(now.includes(key) ? (now.length > 1 ? now.filter((k) => k !== key) : null) : [...now, key]);
+        change(r, { need: next }); draw();
+        app.querySelector(`[data-need="${d.need}"]`).focus({ preventScroll: true });
+      }
       else if (d.part) { part = d.part; draw(); app.querySelector(`[data-part="${part}"]`).focus({ preventScroll: true }); }
       else if (d.pick) {
         const r = rowOf(picking), names = split(r[part]), has = names.includes(d.pick);
@@ -115,15 +135,16 @@
       }
       else if (d.spread) {
         const r = rowOf(+d.spread);
-        data.rows.filter((x) => x !== r && x.team === r.team && x.role === r.role && needs(x)).forEach((x) => change(x, {
-          owner: r.owner, helpers: split(x.helpers).filter((n) => n !== r.owner).join(", ") }));
-        draw();
+        const all = data.rows.filter((x) => x !== r && x.team === r.team && x.role === r.role && needs(x));
+        const can = all.filter((x) => !missing(personOf(r.owner), needSlots(x.need), true).blocked);
+        can.forEach((x) => change(x, { owner: r.owner, helpers: split(x.helpers).filter((n) => n !== r.owner).join(", ") }));
+        draw(can.length < all.length ? `오지 않는 시간이 있는 ${all.length - can.length}개는 그대로 두었어요` : "");
       }
       else if (t.id === "save") {
         const note = document.getElementById("note");
         t.disabled = true; app.inert = true; note.textContent = "저장하는 중…";
         try {
-          const changes = [...before].map(([row, old]) => { const r = rowOf(row); return { row, detail: r.detail, before: old, next: { owner: r.owner, helpers: r.helpers, due: r.due } }; });
+          const changes = [...before].map(([row, old]) => { const r = rowOf(row); return { row, detail: r.detail, before: old, next: { owner: r.owner, helpers: r.helpers, due: r.due, need: r.need } }; });
           const r = await callServer(endpoint, { action: "rolesSave", password: pw, changes });
           before = new Map(); picking = 0;
           setData({ rows: r.rows });
@@ -137,6 +158,18 @@
       if (!e.target.dataset.due) return;
       change(rowOf(+e.target.dataset.due), { due: e.target.value });
       draw();
+    });
+
+    // 다른 화면에서 참석을 고치고 돌아오면 새 참석표로 다시 그린다. 저장하지 않은 내용은 그대로 둔다.
+    document.addEventListener("visibilitychange", async () => {
+      if (document.hidden || !data || app.inert) return;
+      try {
+        const r = await callServer(endpoint, { action: "roles", password: pw });
+        if (app.inert || app.contains(document.activeElement) && document.activeElement.matches("input")) return;
+        data.people = r.people;
+        if (!before.size) setData({ rows: r.rows });
+        const y = scrollY; draw(); scrollTo(0, y);
+      } catch { /* 새로 읽지 못하면 앞에서 읽은 내용을 그대로 둔다 */ }
     });
 
     async function unlock(password) {
