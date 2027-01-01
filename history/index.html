@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>수정 기록</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 수련회 한눈에</a>
+    <nav class="nav"><a href="../admin/">페이지 수정</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">관리자</span><h1>수정 기록</h1>
+      <p class="muted">관리자 비밀번호로만 볼 수 있어요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
+      <p class="error" id="error" role="alert"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { callServer, esc } from "../assets/common.js";
+
+    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const app = document.getElementById("app"), KEY = "admin-pw", STEP = 300;
+    let data, count = STEP;
+    const pick = { name: "", where: "", find: "" };
+    const load = (password) => callServer(endpoint, { action: "history", password, count });
+    const nameOf = (r) => r.name || "이름 없음";
+    const day = (at) => { const d = new Date(`${at.slice(0, 10)}T00:00:00`); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`; };
+
+    function listHtml() {
+      const rows = data.rows.filter((r) => (!pick.name || nameOf(r) === pick.name) && (!pick.where || r.where === pick.where) && (!pick.find || `${r.text} ${r.name}`.includes(pick.find)));
+      const days = Map.groupBy ? Map.groupBy(rows, (r) => r.at.slice(0, 10)) : rows.reduce((m, r) => m.set(r.at.slice(0, 10), [...(m.get(r.at.slice(0, 10)) || []), r]), new Map());
+      return [...days].map(([d, list]) => `<section style="margin-top:20px"><h2>${day(d)} <span class="muted">${list.length}</span></h2><div class="card">${list.map((r) => `<div class="log-row"><div class="log-head"><span>${esc(r.at.slice(11, 16))}</span><b>${esc(nameOf(r))}</b>${r.role && r.role !== r.name ? `<span>${esc(r.role)}</span>` : ""}<span>${esc(r.where)}</span>${r.what === "고침" ? "" : `<span class="badge ${r.what === "지움" ? "late" : "done"}">${esc(r.what)}</span>`}</div><p>${esc(r.text)}</p></div>`).join("")}</div></section>`).join("")
+        || `<div class="card muted">${data.rows.length ? "찾는 기록이 없어요." : "아직 고친 기록이 없어요. 이제부터 저장한 것이 여기에 쌓여요."}</div>`;
+    }
+    function draw() {
+      const options = (key, all, of) => { const n = new Map(); data.rows.forEach((r) => n.set(of(r), (n.get(of(r)) || 0) + 1)); return `<option value="">${all}</option>${[...n].sort((a, b) => b[1] - a[1]).map(([v, c]) => `<option value="${esc(v)}" ${v === pick[key] ? "selected" : ""}>${esc(v)} (${c})</option>`).join("")}`; };
+      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><span class="eyebrow">관리자</span><h1 style="font-size:26px">수정 기록</h1>
+          <p class="muted" style="margin:0">웹에서 저장한 것이 새것부터 나와요. 이름은 고친 분이 화면에서 직접 고른 이름이에요. 구글 시트에서 바로 고친 것은 시트의 버전 기록에서 봐요.</p></div>
+        <div class="two"><div class="field"><label for="h-name">누가</label><select class="input" id="h-name" data-pick="name">${options("name", "모두", nameOf)}</select></div>
+          <div class="field"><label for="h-where">어디를</label><select class="input" id="h-where" data-pick="where">${options("where", "모두", (r) => r.where)}</select></div></div>
+        <div class="list-find"><input class="input" id="h-find" type="search" placeholder="이름이나 낱말로 찾기" aria-label="찾기" value="${esc(pick.find)}"><button class="btn" type="button" id="again">새로 불러오기</button></div>
+        <p class="error" id="note" role="alert"></p><div id="list">${listHtml()}</div>
+        ${data.total > data.rows.length ? `<button class="btn block" type="button" id="more" style="margin-top:16px">이전 기록 더 보기 (${data.rows.length} / ${data.total})</button>` : ""}`;
+    }
+    const paint = () => (document.getElementById("list").innerHTML = listHtml());
+    app.addEventListener("change", (e) => { if (e.target.dataset.pick) { pick[e.target.dataset.pick] = e.target.value; paint(); } });
+    app.addEventListener("input", (e) => { if (e.target.id === "h-find") { pick.find = e.target.value.trim(); paint(); } });
+    app.addEventListener("click", async (e) => {
+      const b = e.target.closest("#again, #more");
+      if (!b) return;
+      const old = b.textContent;
+      b.disabled = true; b.textContent = "불러오는 중…";
+      if (b.id === "more") count += STEP * 2;
+      try { data = await load(sessionStorage.getItem(KEY)); const y = scrollY; draw(); scrollTo(0, y); }
+      catch (err) { document.getElementById("note").textContent = err.message; b.disabled = false; b.textContent = old; }
+    });
+
+    async function unlock(password) {
+      const btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "불러오는 중…";
+      try {
+        data = await load(password);
+        sessionStorage.setItem(KEY, password);
+        document.getElementById("logout").hidden = false;
+        draw();
+      } catch (e) { document.getElementById("error").textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+    document.getElementById("logout").addEventListener("click", (e) => { e.preventDefault(); sessionStorage.removeItem(KEY); sessionStorage.removeItem("teacher-pw"); location.reload(); });
+    const saved = sessionStorage.getItem(KEY);
+    if (saved) unlock(saved);
+  </script>
+</body>
+</html>
