@@ -117,8 +117,8 @@
 
         <section id="pastor">
           <h2>말씀 방향</h2>
-          <p class="lead">담당 교역자가 알려 주신 내용이에요.</p>
-          <div class="card">${answersHtml(quiz, t.pastor || {}) || `<span class="muted">아직 답을 받지 않았어요.</span>`}</div>
+          <p class="lead">담당 교역자가 알려 주신 내용 전문이에요. 답이 바뀌면 여기도 바뀌어요.</p>
+          ${answersHtml(quiz, t.pastor || {})}
         </section>
 
         <section id="place"></section>
