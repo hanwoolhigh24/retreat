@@ -31,7 +31,7 @@
 
     // 관리자로 들어온 탭에서만 "수정" 버튼을 보여준다
     const isAdmin = !!sessionStorage.getItem("admin-pw");
-    const edit = (key, label = "수정") => (isAdmin ? ` <a class="edit" href="admin/#${key}">${label}</a>` : "");
+    const edit = (key, label = "수정") => (isAdmin ? ` <a class="edit" href="${key === "schedule" ? "programs/" : `admin/#${key}`}">${label}</a>` : "");
 
     render(await loadCamp(".", { onUpdate: render }).catch((e) => {
       document.getElementById("app").innerHTML = `<p class="error">${esc(e.message)}</p>`;
