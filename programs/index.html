@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>프로그램 일정</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/#programs">← 수련회 한눈에</a>
+    <nav class="nav"><a href="../plan/">액션플랜</a><a href="../print/#programs">PDF</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>프로그램 일정</h1>
+      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 고쳐요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
+      <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { loadCamp, callServer, esc } from "../assets/common.js";
+    import { lockPage } from "../assets/lock.js";
+    import { makePdf } from "../assets/pdf.js";
+    import { DATES, STATES, STATE_NOTE, dayLabel, minutes, clockOf, flowOf, overlaps, wrongSlots, facts, parts, planPage, hasPlan } from "../assets/programs.js";
+
+    const app = document.getElementById("app");
+    const camp = await loadCamp("..", { wait: true });
+    let t, pw, day = 0, open = "", draft = null, notes = [], error = "";
+    const FIELDS = [["verse", "이어지는 말씀"], ["message", "남길 한마디"], ["staff", "필요한 선생님"]];
+    const AREAS = [["concept", "컨셉", 3], ["flow", "진행 흐름", 7], ["how", "진행 방법", 12], ["supplies", "준비물", 5], ["questions", "나눔 질문", 4], ["care", "안전과 배려", 4], ["change", "상황이 바뀔 때", 3], ["ready", "미리 준비할 일", 3], ["memo", "메모", 2]];
+    const KEYS = ["date", "start", "end", "title", "sub", "state", "place", "owner", ...FIELDS.map((f) => f[0]), ...AREAS.map((a) => a[0])];
+    const find = (id) => t.programs.find((p) => p.id === id);
+    const badge = (s) => `<span class="badge ${{ 확정: "done", 제안: "doing" }[s] || ""}">${s}</span>`;
+    const dirty = () => draft && KEYS.some((k) => (draft[k] || "") !== (draft.base[k] || ""));
+    addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
+
+    function slotHtml(p) {
+      const wrong = wrongSlots(p, t.tabs.roles);
+      return wrong.length ? `<div class="notice-box">역할분담의 필요 시간대가 이 프로그램과 달라요.<ul>${wrong.map((w) => `<li>${esc(w.job.detail.split("\n")[0].slice(0, 40))}: ${esc(w.job.need)}</li>`).join("")}</ul>
+        ${t.canEdit ? `<button class="btn" type="button" data-slots="${p.id}">${esc(wrong[0].slot)}로 맞추기</button>` : ""}</div>` : "";
+    }
+
+    function detail(p) {
+      const flow = flowOf(p), length = minutes(p.end || p.start) - minutes(p.start), clash = overlaps(p, t.programs);
+      return `${clash.length ? `<div class="notice-box">시간이 겹쳐요: ${clash.map((x) => `${x.start}~${x.end} ${esc(x.title)}`).join(", ")}</div>` : ""}${slotHtml(p)}
+        <dl class="facts">${facts(p).map(([k, v]) => `<div><dt>${k}</dt><dd class="pre">${esc(v)}</dd></div>`).join("")}</dl>
+        ${flow.rows.length ? `<h3>진행 흐름</h3>${flow.total && flow.total !== length ? `<p class="error">흐름을 더하면 ${flow.total}분인데 프로그램은 ${length}분이에요.</p>` : ""}<div class="flow">${flow.rows.map((r) => `<span class="muted">${r.time}</span><span>${esc(r.text)} <small class="muted">${r.min}</small></span>`).join("")}</div>` : ""}
+        ${parts(p).map(([k, v]) => `<h3>${k}</h3><p class="pre plan-text">${esc(v).replace(/^\[(.*)\]$/gm, "<b>$1</b>")}</p>`).join("")}
+        <p class="plan-end">${hasPlan(p) ? `<button class="btn" type="button" data-pdf="${p.id}">세부계획 PDF</button>` : ""}${t.canEdit ? `<button class="btn primary" type="button" data-edit="${p.id}">고치기</button>` : ""}</p>`;
+    }
+
+    function form() {
+      const d = draft, input = (k, label, more = "") => `<div class="field"><label for="f-${k}">${label}</label><input class="input" id="f-${k}" data-key="${k}" value="${esc(d[k])}" ${more}></div>`;
+      // 시각 칸은 24:00을 적을 수 없어 00:00으로 보여 주고 저장할 때 되돌린다
+      return `<form id="edit" novalidate>
+        <div class="two">${input("title", "프로그램 이름", 'maxlength="60" required')}${input("sub", "부제 (선택)", 'maxlength="60"')}</div>
+        <div class="three"><div class="field"><label for="f-date">날짜</label><select class="input" id="f-date" data-key="date">${DATES.map((x) => `<option value="${x}" ${x === d.date ? "selected" : ""}>${dayLabel(x)}</option>`).join("")}</select></div>
+          ${input("start", "시작", 'type="time" required')}<div class="field"><label for="f-end">끝</label><input class="input" id="f-end" data-key="end" type="time" value="${d.end === "24:00" ? "00:00" : esc(d.end)}" required></div></div>
+        <div id="check"></div>
+        <div class="field"><label for="f-state">상태</label><select class="input" id="f-state" data-key="state">${STATES.map((s) => `<option ${s === d.state ? "selected" : ""}>${s}</option>`).join("")}</select><p class="muted" id="state-note" style="margin:6px 0 0"></p></div>
+        <div class="two">${input("place", "장소")}${input("owner", "담당")}</div>
+        <details ${d.id ? "open" : ""}><summary>세부계획</summary>${FIELDS.map(([k, l]) => input(k, l)).join("")}
+          ${AREAS.map(([k, l, n]) => `<div class="field"><label for="f-${k}">${l}</label>${k === "flow" ? `<p class="muted" style="margin:0 0 6px">한 줄에 "10분 | 할 일"처럼 적으면 시작 시각부터 이어서 계산해요.</p>` : ""}<textarea class="input" id="f-${k}" data-key="${k}" rows="${n}">${esc(d[k])}</textarea></div>`).join("")}</details>
+        <p class="error" role="alert">${esc(error)}</p>
+        <div class="ask-end"><button class="btn" type="button" data-cancel>그만두기</button><button class="btn primary" type="submit">저장</button></div></form>`;
+    }
+
+    // 적는 동안 겹침과 흐름 합계를 바로 알려 준다
+    function check() {
+      const box = document.getElementById("check");
+      if (!box) return;
+      const d = draft, ok = d.start && d.end && d.start < d.end, length = ok ? minutes(d.end) - minutes(d.start) : 0, flow = ok ? flowOf(d) : { total: 0 };
+      const clash = ok ? overlaps(d, t.programs) : [];
+      box.innerHTML = `${ok ? `<p class="muted">길이 ${length}분</p>` : `<p class="error">끝 시각은 시작보다 늦어야 해요.</p>`}${clash.length ? `<p class="error">겹치는 프로그램: ${clash.map((x) => `${x.start}~${x.end} ${esc(x.title)}`).join(", ")}</p>` : ""}${flow.total && flow.total !== length ? `<p class="error">진행 흐름을 더하면 ${flow.total}분이에요. 길이와 맞춰 주세요.</p>` : ""}`;
+      document.getElementById("state-note").textContent = STATE_NOTE[d.state];
+    }
+
+    function card(p) {
+      const on = open === p.id, editing = draft?.id === p.id && on;
+      return `<div class="card program" id="${p.id}"><button class="program-head" type="button" data-open="${p.id}" aria-expanded="${on}"><span class="muted">${p.start}~${p.end}</span><span><b>${esc(p.title)}</b>${p.sub ? ` <span class="muted">${esc(p.sub)}</span>` : ""}</span>${badge(p.state)}</button>${on ? `<div class="program-body">${editing ? form() : detail(p)}</div>` : ""}</div>`;
+    }
+
+    function draw() {
+      if (!t.programs.length) { app.innerHTML = `<div class="card muted" style="margin-top:24px">시트에 프로그램 탭이 아직 없어요.</div>`; return; }
+      const list = t.programs.filter((p) => p.date === DATES[day]), gone = list.filter((p) => p.state === "뺌");
+      app.innerHTML = `
+        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">프로그램 일정</h1>
+          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요. ${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 액션플랜, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
+        ${notes.length ? `<div class="card att-note" role="status"><b>저장했어요</b><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
+        <div class="tabs">${DATES.map((d, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${dayLabel(d)}</button>`).join("")}</div>
+        ${list.filter((p) => p.state !== "뺌").map(card).join("")}
+        ${draft && !draft.id ? `<div class="card program"><div class="program-body"><h3 style="margin-top:0">새 프로그램</h3>${form()}</div></div>` : t.canEdit ? `<button class="btn block" type="button" data-new style="margin-top:12px">+ 프로그램 추가</button>` : ""}
+        ${gone.length ? `<details class="card group" ${gone.some((p) => p.id === open) ? "open" : ""}><summary>뺀 프로그램 ${gone.length}</summary>${gone.map(card).join("")}</details>` : ""}`;
+      check();
+    }
+
+    const edit = (p) => { draft = { ...p, base: { ...p } }; error = ""; };
+    const leave = () => !dirty() || confirm("저장하지 않은 내용이 있어요. 그만둘까요?");
+    const keep = (id) => { const el = id && document.getElementById(id); if (el) el.scrollIntoView({ block: "start" }); };
+
+    app.addEventListener("click", async (e) => {
+      const b = e.target.closest("button"), d = b?.dataset;
+      if (!b || !t) return;
+      if (d.day && leave()) { day = +d.day; open = ""; draft = null; notes = []; draw(); }
+      else if (d.open && leave()) { open = open === d.open ? "" : d.open; draft = null; notes = []; history.replaceState(null, "", open ? `#${open}` : location.pathname); draw(); keep(open); }
+      else if (d.edit) { edit(find(d.edit)); notes = []; draw(); keep(d.edit); }
+      else if ("new" in d) { edit({ id: "", date: DATES[day], start: "", end: "", title: "", state: "제안", flow: "" }); open = ""; notes = []; draw(); document.getElementById("f-title").focus(); }
+      else if ("cancel" in d && leave()) { const id = draft.id; draft = null; draw(); keep(id); }
+      else if (d.pdf) {
+        const p = find(d.pdf), old = b.textContent;
+        b.disabled = true; b.textContent = "만드는 중…";
+        try { await makePdf({ title: p.title, sub: `${camp.meta.label} · ${t.readAt.slice(0, 16)}`, pages: [planPage(p)] }, "a4", `${camp.meta.label}_${p.title}_세부계획_A4.pdf`.replace(/[\s/]+/g, "-")); b.textContent = old; }
+        catch (err) { b.textContent = err.message; }
+        b.disabled = false;
+      } else if (d.slots) {
+        const p = find(d.slots), wrong = wrongSlots(p, t.tabs.roles);
+        b.disabled = true; b.textContent = "맞추는 중…";
+        try {
+          const r = await callServer(t.endpoint, { action: "rolesSave", password: pw, changes: wrong.map(({ job, need }) => ({ row: job.row, detail: job.detail, before: { owner: job.owner, helpers: job.helpers, due: job.due, need: job.need }, next: { owner: job.owner, helpers: job.helpers, due: job.due, need } })) });
+          t.tabs.roles = r.rows; notes = [r.conflicts.length ? "시트에서 먼저 바뀐 줄이 있어요. 담당 지정 화면에서 확인해 주세요." : "역할분담의 필요 시간대를 맞췄어요."]; draw(); scrollTo(0, 0);
+        } catch (err) { b.textContent = err.message; }
+      }
+    });
+
+    app.addEventListener("input", (e) => {
+      const k = e.target.dataset.key;
+      if (!k || !draft) return;
+      const v = e.target.value, was = draft.start;
+      draft[k] = k === "end" && v === "00:00" ? "24:00" : v;
+      // 시작을 옮기면 길이를 그대로 두고 끝도 함께 옮긴다
+      if (k === "start" && v && was && draft.end > was) {
+        const end = minutes(v) + minutes(draft.end) - minutes(was);
+        if (end <= 1440) { draft.end = clockOf(end); document.getElementById("f-end").value = end === 1440 ? "00:00" : draft.end; }
+      }
+      check();
+    });
+
+    app.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (e.target.id !== "edit") return;
+      const b = e.submitter || e.target.querySelector(".primary"), changed = KEYS.filter((k) => (draft[k] || "") !== (draft.base[k] || "") || !draft.id);
+      if (!changed.length) { draft = null; draw(); return; }
+      const of = (o) => Object.fromEntries(changed.map((k) => [k, o[k] || ""]));
+      b.disabled = true; b.textContent = "저장하는 중…"; app.inert = true;
+      try {
+        const r = await callServer(t.endpoint, { action: "programSave", password: pw, id: draft.id, before: of(draft.base), next: of(draft) });
+        Object.assign(t, { programs: r.programs, plan: r.plan, escape: r.escape });
+        day = DATES.indexOf(find(r.id).date); open = r.id; draft = null; error = "";
+        notes = ["안내 페이지의 일정은 1분 안에 바뀌어요.", ...r.notes];
+        history.replaceState(null, "", `#${open}`); draw(); scrollTo(0, 0);
+      } catch (err) { error = err.message; app.querySelector("#edit [role=alert]").textContent = error; b.disabled = false; b.textContent = "저장"; }
+      app.inert = false;
+    });
+
+    lockPage(camp.register.endpoint, (data, password) => {
+      t = { ...data, programs: data.programs || [] }; pw = password;
+      const p = find(location.hash.slice(1));
+      if (p) { open = p.id; day = DATES.indexOf(p.date); }
+      draw(); if (p) keep(p.id);
+    });
+  </script>
+</body>
+</html>
