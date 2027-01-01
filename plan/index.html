@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/#plan">← 수련회 한눈에</a>
-    <nav class="nav"><a href="../print/#plan">PDF</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+    <nav class="nav"><a href="../programs/">프로그램 일정</a><a href="../print/#plan">PDF</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>액션플랜</h1>
       <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 빈칸을 채워요.</p>
@@ -20,11 +20,12 @@
   <script type="module">
     import { loadCamp, callServer, esc } from "../assets/common.js";
     import { planView, checkPlan, draftPlan } from "../assets/plan.js";
+    import { teacherDays } from "../assets/programs.js";
     import { lockPage } from "../assets/lock.js";
 
     const app = document.getElementById("app");
     const camp = await loadCamp("..", { wait: true });
-    let t, pw, day = 0, message = "";
+    let t, pw, day = 0, message = "", days;
 
     const value = (v, none) => (v.text ? `<span class="${v.draft ? "draft" : ""}">${esc(v.text)}</span>` : `<span class="pending">${none}</span>`);
 
@@ -39,7 +40,7 @@
     }
 
     function draw() {
-      const c = checkPlan(t, camp.schedule), view = planView(t, camp.schedule)[day];
+      const c = checkPlan(t, days), view = planView(t, days)[day];
       const kinds = [...new Set(c.issues.map((i) => i.kind))];
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">액션플랜</h1>
@@ -52,7 +53,7 @@
         <section><h2>정할 것 <span class="muted">${c.issues.length}</span></h2>
           ${kinds.map((k) => { const list = c.issues.filter((i) => i.kind === k);
             return `<details class="card group" ${k === "일정" || k === "참석과 어긋남" ? "open" : ""}><summary>${{ 담당자: "담당자가 없는 프로그램", 장소: "장소가 없는 프로그램", 시트: "시트에서 고칠 것" }[k] || k} ${list.length}</summary>${list.map((i) => `<div class="prayer">${i.day ? `<b>${esc(i.day)}</b>` : ""}${esc(i.text)}</div>`).join("")}</details>`; }).join("") || `<div class="card muted">모두 정했어요.</div>`}</section>
-        <section><h2>일차별 보기</h2><div class="tabs">${camp.schedule.map((d, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${esc(d.label)}</button>`).join("")}</div>
+        <section><h2>일차별 보기</h2><div class="tabs">${days.map((d, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${esc(d.label)}</button>`).join("")}</div>
           ${view.rows.map(rowHtml).join("")}</section>
         ${t.sheetUrl ? `<p style="margin:16px 0 0"><a class="btn" href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트 열기</a></p>` : ""}`;
     }
@@ -64,7 +65,7 @@
       else if (b.id === "fill") {
         b.disabled = true; b.textContent = "넣는 중… 1분쯤 걸려요"; app.inert = true;
         try {
-          const r = await callServer(t.endpoint, { action: "planFill", password: pw, days: draftPlan(t, camp.schedule) });
+          const r = await callServer(t.endpoint, { action: "planFill", password: pw, days: draftPlan(t, days) });
           t.plan = r.plan;
           message = r.cells || r.lines ? `시간 ${r.lines}줄과 ${r.cells}칸을 넣었어요` : "새로 넣을 칸이 없어요";
         } catch (err) { message = err.message; }
@@ -72,7 +73,7 @@
       }
     });
 
-    lockPage(camp.register.endpoint, (data, password) => { t = data; pw = password; draw(); });
+    lockPage(camp.register.endpoint, (data, password) => { t = data; pw = password; days = teacherDays(t, camp); draw(); });
   </script>
 </body>
 </html>
