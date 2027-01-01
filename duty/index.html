@@ -15,6 +15,7 @@
   <script type="module">
     import { callServer, esc } from "../assets/common.js";
     import { LABELS } from "../assets/slots.js";
+    import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
 
     const app = document.getElementById("app");
     const DRAFT = "duty-draft";
@@ -45,11 +46,23 @@
       status();
     }
 
+    // 역할분담에서 맡은 일과 같은 예배의 다른 순서를 함께 본다
+    const duties = () => [...(data.busy || []), ...data.services.flatMap((s) => data.roles.flatMap((r) => split(value(`${s.key}|${r}`)).filter((n) => n !== NONE).map((who) => ({ who, what: `${s.label} · ${r}`, slots: [s.slot], key: `${s.key}|${r}` }))))];
+    const both = (s, id, n) => (n === NONE ? [] : clashes(duties(), n, [s.slot], id));
+    // 겹치면 물어보고, 넣을 이름을 돌려준다. 넣지 않으면 빈 글자
+    async function settle(s, id, n) {
+      const hits = both(s, id, n);
+      if (!hits.length) return n;
+      const answer = await askOverlap(n, hits, freePeople(data.people, duties(), [s.slot], split(value(id))));
+      return answer === "keep" ? n : answer ? answer.name : "";
+    }
+
     function note(s, id) {
       const names = split(value(id));
       const mark = (m) => names.filter((n) => data.people.find((p) => p.name === n)?.slots[s.slot] === m).map(esc).join(", ");
       const clash = edits[id]?.clash ? `<div class="error">그 사이 다른 분이 "${esc(at(id) || "빈칸")}"(으)로 바꿨어요. 내 내용으로 바꾸려면 저장을 한 번 더 눌러 주세요. <button class="btn" type="button" data-theirs="${esc(id)}">바뀐 내용 쓰기</button></div>` : "";
-      return `${clash}${names.length > 1 ? `<div class="muted">${names.length}명: ${names.map(esc).join(", ")}</div>` : ""}${mark("×") ? `<div class="error">이 시간에 오지 않아요: ${mark("×")}</div>` : ""}${mark("") ? `<div class="muted">참석 여부 미정: ${mark("")}</div>` : ""}`;
+      const busy = names.filter((n) => both(s, id, n).length);
+      return `${clash}${busy.length ? `<div class="muted">같은 시간에 다른 일도 있어요: ${busy.map(esc).join(", ")}</div>` : ""}${names.length > 1 ? `<div class="muted">${names.length}명: ${names.map(esc).join(", ")}</div>` : ""}${mark("×") ? `<div class="error">이 시간에 오지 않아요: ${mark("×")}</div>` : ""}${mark("") ? `<div class="muted">참석 여부 미정: ${mark("")}</div>` : ""}`;
     }
 
     function picker(s, id) {
@@ -140,7 +153,20 @@
       set(id, e.target.value);
       e.target.closest(".duty-row").querySelector(".duty-more").innerHTML = note(serviceOf(id), id);
     });
-    app.addEventListener("click", (e) => {
+    // 이름을 직접 적은 경우에는 칸을 벗어날 때 새로 적은 이름만 물어본다
+    let typedFrom = [];
+    app.addEventListener("focusin", (e) => { if (e.target.id.includes("|")) typedFrom = split(e.target.value); });
+    app.addEventListener("change", async (e) => {
+      const id = e.target.id;
+      if (!id.includes("|")) return;
+      const old = typedFrom;
+      typedFrom = split(value(id));
+      for (const n of split(value(id)).filter((x) => !old.includes(x))) {
+        const who = await settle(serviceOf(id), id, n);
+        if (who !== n) { set(id, split(value(id)).flatMap((x) => (x !== n ? [x] : who ? [who] : [])).join(", ")); redraw(id); }
+      }
+    });
+    app.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.type === "submit") return;
@@ -155,10 +181,12 @@
         app.querySelector(`[data-open="${d.open}"]`).focus();
       } else if (d.theirs) { delete edits[d.theirs]; keep(); redraw(d.theirs); status(); }
       else if (d.pick) {
-        const names = people(picking);
-        set(picking, (names.includes(d.pick) ? names.filter((n) => n !== d.pick) : [...names, d.pick]).join(", "));
+        const names = people(picking), has = names.includes(d.pick);
+        const who = has ? d.pick : await settle(serviceOf(picking), picking, d.pick);
+        if (!who) return;
+        set(picking, (has ? names.filter((n) => n !== who) : [...names, who]).join(", "));
         redraw(picking);
-        app.querySelector(`[data-pick="${d.pick}"]`).focus();
+        app.querySelector(`[data-pick="${who}"]`)?.focus();
       } else if ("none" in d) {
         set(picking, value(picking) === NONE ? "" : NONE);
         redraw(picking);
