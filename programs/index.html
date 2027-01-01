@@ -12,7 +12,7 @@
     <nav class="nav"><a href="../plan/">타임스케줄</a><a href="../print/#programs">PDF</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>프로그램 일정</h1>
-      <p class="muted">교사 비밀번호로 보고, 관리자 비밀번호로 고쳐요.</p>
+      <p class="muted">받은 비밀번호로 열어요. 리더는 담당인 프로그램의 내용을 고칠 수 있어요.</p>
       <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="error" id="error"></p><button class="btn primary block" type="submit">열기</button></form>
   </main>
@@ -23,6 +23,7 @@
     import { makePdf } from "../assets/pdf.js";
     import { namePicker, toggleName } from "../assets/people.js";
     import { slotOf } from "../assets/plan.js";
+    import { ownsProgram } from "../assets/who.js";
     import { DATES, STATES, STATE_NOTE, dayLabel, minutes, clockOf, flowOf, overlaps, wrongSlots, facts, parts, planPage, hasPlan } from "../assets/programs.js";
 
     const app = document.getElementById("app");
@@ -48,19 +49,21 @@
         <dl class="facts">${facts(p).map(([k, v]) => `<div><dt>${k}</dt><dd class="pre">${esc(v)}</dd></div>`).join("")}</dl>
         ${flow.rows.length ? `<h3>진행 흐름</h3>${flow.total && flow.total !== length ? `<p class="error">흐름을 더하면 ${flow.total}분인데 프로그램은 ${length}분이에요.</p>` : ""}<div class="flow">${flow.rows.map((r) => `<span class="muted">${r.time}</span><span>${esc(r.text)} <small class="muted">${r.min}</small></span>`).join("")}</div>` : ""}
         ${parts(p).map(([k, v]) => `<h3>${k}</h3><p class="pre plan-text">${esc(v).replace(/^\[(.*)\]$/gm, "<b>$1</b>")}</p>`).join("")}
-        <p class="plan-end">${hasPlan(p) ? `<button class="btn" type="button" data-pdf="${p.id}">세부계획 PDF</button>` : ""}${t.canEdit ? `<button class="btn primary" type="button" data-edit="${p.id}">고치기</button>` : ""}</p>`;
+        <p class="plan-end">${hasPlan(p) ? `<button class="btn" type="button" data-pdf="${p.id}">세부계획 PDF</button>` : ""}${ownsProgram(t.who, p) ? `<button class="btn primary" type="button" data-edit="${p.id}">고치기</button>` : ""}</p>`;
     }
 
     function form() {
+      // 날짜, 시각, 이름, 상태, 담당은 관리자만 고친다 (Code.gs의 PROGRAM_LOCKED)
+      const lock = t.canEdit ? "" : "disabled";
       const d = draft, input = (k, label, more = "") => `<div class="field"><label for="f-${k}">${label}</label><input class="input" id="f-${k}" data-key="${k}" value="${esc(d[k])}" ${more}></div>`;
       // 시각 칸은 24:00을 적을 수 없어 00:00으로 보여 주고 저장할 때 되돌린다
-      return `<form id="edit" novalidate>
-        <div class="two">${input("title", "프로그램 이름", 'maxlength="60" required')}${input("sub", "부제 (선택)", 'maxlength="60"')}</div>
-        <div class="three"><div class="field"><label for="f-date">날짜</label><select class="input" id="f-date" data-key="date">${DATES.map((x) => `<option value="${x}" ${x === d.date ? "selected" : ""}>${dayLabel(x)}</option>`).join("")}</select></div>
-          ${input("start", "시작", 'type="time" required')}<div class="field"><label for="f-end">끝</label><input class="input" id="f-end" data-key="end" type="time" value="${d.end === "24:00" ? "00:00" : esc(d.end)}" required></div></div>
+      return `<form id="edit" novalidate>${lock ? `<p class="muted">날짜와 시각, 이름, 상태, 담당은 관리자가 고쳐요.</p>` : ""}
+        <div class="two">${input("title", "프로그램 이름", `maxlength="60" required ${lock}`)}${input("sub", "부제 (선택)", 'maxlength="60"')}</div>
+        <div class="three"><div class="field"><label for="f-date">날짜</label><select class="input" id="f-date" data-key="date" ${lock}>${DATES.map((x) => `<option value="${x}" ${x === d.date ? "selected" : ""}>${dayLabel(x)}</option>`).join("")}</select></div>
+          ${input("start", "시작", `type="time" required ${lock}`)}<div class="field"><label for="f-end">끝</label><input class="input" id="f-end" data-key="end" type="time" value="${d.end === "24:00" ? "00:00" : esc(d.end)}" required ${lock}></div></div>
         <div id="check"></div>
-        <div class="field"><label for="f-state">상태</label><select class="input" id="f-state" data-key="state">${STATES.map((s) => `<option ${s === d.state ? "selected" : ""}>${s}</option>`).join("")}</select><p class="muted" id="state-note" style="margin:6px 0 0"></p></div>
-        ${input("place", "장소")}${input("owner", "담당")}<div class="tags" id="owners" style="margin:-4px 0 14px"></div>
+        <div class="field"><label for="f-state">상태</label><select class="input" id="f-state" data-key="state" ${lock}>${STATES.map((s) => `<option ${s === d.state ? "selected" : ""}>${s}</option>`).join("")}</select><p class="muted" id="state-note" style="margin:6px 0 0"></p></div>
+        ${input("place", "장소")}${input("owner", "담당", lock)}<div class="tags" id="owners" style="margin:-4px 0 14px" ${lock ? "hidden" : ""}></div>
         <details ${d.id ? "open" : ""}><summary>세부계획</summary>${FIELDS.map(([k, l]) => input(k, l)).join("")}
           ${AREAS.map(([k, l, n]) => `<div class="field"><label for="f-${k}">${l}</label>${k === "flow" ? `<p class="muted" style="margin:0 0 6px">한 줄에 "10분 | 할 일"처럼 적으면 시작 시각부터 이어서 계산해요.</p>` : ""}<textarea class="input" id="f-${k}" data-key="${k}" rows="${n}">${esc(d[k])}</textarea></div>`).join("")}</details>
         <p class="error" role="alert">${esc(error)}</p>
@@ -89,7 +92,7 @@
       const list = t.programs.filter((p) => p.date === DATES[day]), gone = list.filter((p) => p.state === "뺌");
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">프로그램 일정</h1>
-          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요. ${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 타임스케줄, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "고치려면 잠금을 누르고 관리자 비밀번호로 열어 주세요."}</p></div>
+          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요. ${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 타임스케줄, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "내가 담당인 프로그램은 '고치기'로 내용을 고칠 수 있어요."}</p></div>
         ${notes.length ? `<div class="card att-note" role="status"><b>저장했어요</b><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
         <div class="tabs">${DATES.map((d, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${dayLabel(d)}</button>`).join("")}</div>
         ${list.filter((p) => p.state !== "뺌").map(card).join("")}
