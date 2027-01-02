@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>신청 관리</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="topbar site"><script src="../assets/nav.js"></script></header>
+  <main id="app">
+    <form class="lock" id="lock"><span class="eyebrow">관리자</span><h1>신청 관리</h1>
+      <p class="muted">학생 연락처와 건강 정보가 있어 관리자 비밀번호로만 열어요.</p>
+      <input class="input" id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required>
+      <p class="error" id="error" role="alert"></p><button class="btn primary block" type="submit">열기</button></form>
+  </main>
+
+  <script type="module">
+    import { savedPass, onLogout } from "../assets/login.js";
+    import { callServer, esc, telLink } from "../assets/common.js";
+
+    const camp = await (await fetch("../data/camp.json")).json();
+    const { endpoint } = camp.register, won = +camp.fee.amount.replace(/\D/g, "") || 0;
+    const app = document.getElementById("app");
+    let pw, data, filter = location.hash.slice(1) || "all", find = "", open = 0;
+    const edits = new Map(); // 줄 번호 → 고친 칸
+    addEventListener("beforeunload", (e) => { if (edits.size) e.preventDefault(); });
+
+    const DAYS = [["11일", ["d1am", "d1pm", "d1ev"]], ["12일", ["d2am", "d2pm", "d2ev"]], ["13일", ["d3am"]]], PART = { am: "오전", pm: "오후", ev: "저녁" };
+    const now = (x) => ({ ...x, ...edits.get(x.row) });
+    const rowOf = (n) => data.students.find((x) => x.row === n);
+    const live = (x) => !x.state;
+    const FILTERS = {
+      all: ["전체", live], unpaid: ["회비 안 냄", (x) => live(x) && !x.paid], bus: ["버스", (x) => live(x) && x.bus], health: ["알러지·약", (x) => live(x) && x.health],
+      double: ["중복 확인", (x) => x.state === "double"], gone: ["취소", (x) => x.state === "gone"],
+    };
+    const come = (x) => { const on = Object.values(x.slots).filter((v) => v === "●").length; return on === Object.keys(x.slots).length ? "전체 참석" : DAYS.map(([d, l]) => { const p = l.filter((k) => x.slots[k] === "●"); return p.length ? `${d} ${p.length === l.length ? "종일" : p.map((k) => PART[k.slice(2)]).join("·")}` : ""; }).filter(Boolean).join(", ") || "참석 시간 없음"; };
+
+    function change(n, next) {
+      const x = rowOf(n), mine = { ...edits.get(n), ...next };
+      for (const k of Object.keys(mine)) if (JSON.stringify(mine[k]) === JSON.stringify(x[k])) delete mine[k];
+      if (Object.keys(mine).length) edits.set(n, mine); else edits.delete(n);
+    }
+
+    const seg = (k, x, list) => `<div class="tags">${list.map(([v, l]) => `<button type="button" class="tag person" data-set="${k}" data-v="${v}" aria-pressed="${x[k] === v}">${l}</button>`).join("")}</div>`;
+    function form(x) {
+      return `<div class="picker">
+        <div class="two"><div class="field"><label>이름<input class="input" data-f="name" maxlength="30" value="${esc(x.name)}"></label></div>
+          <div class="field"><label>휴대폰<input class="input" data-f="phone" type="tel" inputmode="numeric" value="${esc(x.phone)}"></label></div></div>
+        <div class="two"><div class="field"><span class="label">학년</span>${seg("grade", x, [["1", "고1"], ["2", "고2"], ["3", "고3"]])}</div>
+          <div class="field"><span class="label">성별</span>${seg("gender", x, [["남", "남"], ["여", "여"]])}</div></div>
+        <div class="field"><span class="label">교회 출발 버스</span>${seg("bus", x, [["●", "탑승"], ["", "개별 이동"]])}</div>
+        <div class="field"><span class="label">참석 시간</span>${DAYS.map(([d, l]) => `<div class="slot-line"><span class="muted">${d}</span><div class="tags">${l.map((k) => `<button type="button" class="tag person" data-slot="${k}" aria-pressed="${x.slots[k] === "●"}">${PART[k.slice(2)]}</button>`).join("")}</div></div>`).join("")}</div>
+        <div class="field"><label>알러지·복용 약<textarea class="input" rows="2" maxlength="500" data-f="health">${esc(x.health)}</textarea></label></div>
+        <div class="field"><label>메모<textarea class="input" rows="2" maxlength="500" data-f="memo" placeholder="부모님과 통화한 내용 등">${esc(x.memo)}</textarea></label></div>
+        <div class="ask-end"><button class="btn" type="button" data-state="gone">신청 취소</button><button class="btn primary" type="button" data-open="${x.row}">다 적었어요</button></div></div>`;
+    }
+
+    function rowHtml(raw) {
+      const x = now(raw), on = open === raw.row, off = x.state;
+      return `<div class="role-row ${off === "gone" ? "gone" : ""}" id="s-${raw.row}" data-row="${raw.row}">
+        <div><b>${esc(x.name)}</b> <span class="muted">${x.grade ? `고${esc(x.grade)}` : ""} ${esc(x.gender)}</span> ${edits.has(raw.row) ? `<span class="badge doing">저장 전</span>` : ""}
+          <div class="muted">${x.phone ? `<a href="${telLink(x.phone)}">${esc(x.phone)}</a>` : "연락처 없음"} · ${esc(come(x))} · ${x.bus ? "버스" : "개별 이동"}</div>
+          ${x.health ? `<div class="pre"><b class="warn-text">알러지·약</b> ${esc(x.health)}</div>` : ""}${x.memo ? `<div class="pre muted">${esc(x.memo)}</div>` : ""}
+          <div class="muted">${[x.group || (off ? "" : "조 미정"), x.room ? (/^\d/.test(x.room) ? `${x.room}호` : x.room) : off ? "" : "방 미정", x.time && `신청 ${x.time.slice(5)}`].filter(Boolean).map(esc).join(" · ")}</div></div>
+        <div class="role-who">${off ? "<span></span>" : `<label class="check-line paid"><input type="checkbox" data-paid ${x.paid ? "checked" : ""}> 회비 냄</label>`}
+          ${off ? `<button class="btn" type="button" data-state="">${off === "double" ? "다른 학생이 맞아요" : "취소 되돌리기"}</button>${off === "double" ? `<button class="btn" type="button" data-state="gone">이 신청 취소</button>` : ""}` : `<button class="btn" type="button" data-open="${raw.row}" aria-expanded="${on}">${on ? "닫기" : "고치기"}</button>`}</div>
+        ${on && !off ? form(x) : ""}</div>`;
+    }
+
+    function draw(message = "", bad = false) {
+      if (!FILTERS[filter]) filter = "all";
+      const all = data.students.map(now), list = all.filter(live), paid = list.filter((x) => x.paid).length, n = (k) => all.filter(FILTERS[k][1]).length;
+      const shown = data.students.filter((raw) => { const x = now(raw); return (FILTERS[filter][1](x) || edits.has(raw.row) && FILTERS[filter][1](raw)) && (!find || `${x.name} ${x.phone} ${x.memo}`.includes(find)); })
+        .sort((a, b) => (a.grade + a.name < b.grade + b.name ? -1 : 1));
+      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">신청 관리</h1>
+          <p class="muted" style="margin:0">회비를 낸 학생을 표시하고, 잘못 적은 신청을 고치거나 취소해요.</p>
+          <details class="help"><summary>사용법</summary><p>이름을 고치면 조편성, 방 배정, 이동과 보험용 파일의 이름도 함께 바뀌어요. 취소한 신청은 지우지 않고 '취소'에 남아 되돌릴 수 있고, 조와 방에서는 빠져요. 이 화면은 관리자만 볼 수 있고 내용을 이 기기에 남겨 두지 않아요.</p></details></div>
+        <dl class="money-sum"><div><dt>신청</dt><dd>${list.length}명</dd></div><div><dt>회비 냄</dt><dd>${paid}명</dd></div><div><dt>회비 합계</dt><dd>${(paid * won).toLocaleString("ko-KR")}</dd></div></dl>
+        ${n("double") && filter !== "double" ? `<div class="notice-box">같은 이름과 연락처로 들어온 신청이 ${n("double")}개 있어요. <button type="button" class="link" data-filter="double">확인하기</button></div>` : ""}
+        <p class="muted">${data.open ? "신청을 받고 있어요." : "신청이 닫혀 있어요."} 열고 닫기는 <a href="../admin/">페이지 수정</a>에서 해요.</p>
+        <div class="tabs">${Object.entries(FILTERS).map(([k, [l]]) => `<button class="tab" type="button" data-filter="${k}" aria-selected="${k === filter}">${l} ${n(k)}</button>`).join("")}</div>
+        ${data.students.length > 8 ? `<div class="list-find"><input class="input" id="find" type="search" placeholder="이름이나 연락처로 찾기" aria-label="찾기" value="${esc(find)}"></div>` : ""}
+        ${shown.length ? `<div class="card">${shown.map(rowHtml).join("")}</div>` : `<div class="card muted">${find ? "찾는 학생이 없어요." : filter === "all" ? "아직 신청한 학생이 없어요." : "해당하는 학생이 없어요."}</div>`}
+        <div class="cta-bar" ${edits.size || message ? "" : "hidden"}><div class="q-save"><span class="${bad ? "error" : "muted"}" id="note" role="status">${esc(message || `${edits.size}명 저장 전`)}</span>${edits.size ? `<button class="btn" type="button" id="undo">되돌리기</button><button class="btn primary" type="button" id="save">저장</button>` : ""}</div></div>`;
+    }
+    const redraw = (...a) => { const y = scrollY; draw(...a); scrollTo({ top: y, behavior: "instant" }); };
+
+    app.addEventListener("click", async (e) => {
+      const b = e.target.closest("button"), d = b?.dataset;
+      if (!b || !data) return;
+      const n = +b.closest("[data-row]")?.dataset.row, x = n && now(rowOf(n));
+      if (d.filter) { filter = d.filter; open = 0; history.replaceState(null, "", `#${filter}`); draw(); }
+      else if (d.open) { open = open === +d.open ? 0 : +d.open; redraw(); app.querySelector(`#s-${d.open} [data-open]`)?.focus({ preventScroll: true }); }
+      else if (d.set) { change(n, { [d.set]: d.v }); redraw(); app.querySelector(`#s-${n} [data-set="${d.set}"][data-v="${d.v}"]`)?.focus({ preventScroll: true }); }
+      else if (d.slot) { change(n, { slots: { ...x.slots, [d.slot]: x.slots[d.slot] === "●" ? "×" : "●" } }); redraw(); app.querySelector(`#s-${n} [data-slot="${d.slot}"]`)?.focus({ preventScroll: true }); }
+      else if ("state" in d) {
+        if (d.state === "gone" && !confirm(`${x.name} 학생의 신청을 취소할까요? ${x.group || x.room ? "조와 방에서도 빠져요. " : ""}저장한 뒤에도 되돌릴 수 있어요.`)) return;
+        change(n, { state: d.state }); open = 0; redraw();
+      }
+      else if (b.id === "undo") { if (confirm(`저장하지 않은 ${edits.size}명을 되돌릴까요?`)) { edits.clear(); open = 0; redraw(); } }
+      else if (b.id === "save") save();
+    });
+    app.addEventListener("change", (e) => { if ("paid" in e.target.dataset) { change(+e.target.closest("[data-row]").dataset.row, { paid: e.target.checked ? "✓" : "" }); redraw(); } });
+    app.addEventListener("input", (e) => {
+      const t = e.target;
+      if (t.id === "find") { find = t.value.trim(); if (e.isComposing) return; const at = t.selectionStart, v = t.value; redraw(); const f = document.getElementById("find"); f.value = v; f.focus(); f.setSelectionRange(at, at); return; }
+      if (!t.dataset.f) return;
+      change(+t.closest("[data-row]").dataset.row, { [t.dataset.f]: t.value.trim() });
+      // 글을 적는 동안에는 저장 줄만 바꾼다
+      const bar = app.querySelector(".cta-bar");
+      bar.hidden = !edits.size;
+      bar.firstElementChild.innerHTML = `<span class="muted" id="note" role="status">${edits.size}명 저장 전</span><button class="btn" type="button" id="undo">되돌리기</button><button class="btn primary" type="button" id="save">저장</button>`;
+    });
+    app.addEventListener("compositionend", (e) => { if (e.target.id === "find") { find = e.target.value.trim(); redraw(); const f = document.getElementById("find"); f?.focus(); f?.setSelectionRange(find.length, find.length); } });
+
+    async function save() {
+      app.inert = true; document.getElementById("note").textContent = "저장하는 중…";
+      try {
+        const r = await callServer(endpoint, { action: "studentsSave", password: pw, edits: [...edits].map(([row, next]) => ({ row, before: rowOf(row), next })) });
+        data.students = r.students; edits.clear(); open = 0;
+        redraw([r.conflicts.length ? `그 사이 바뀐 ${r.conflicts.join(", ")} 학생은 저장하지 않았어요.` : "저장했어요.", ...r.notes].join(" "), !!r.conflicts.length);
+      } catch (err) { redraw(err.message, true); }
+      app.inert = false;
+    }
+
+    async function unlock(password) {
+      const btn = document.querySelector("#lock button");
+      btn.disabled = true; btn.textContent = "불러오는 중…";
+      try { data = await callServer(endpoint, { action: "students", password }); pw = password; draw(); }
+      catch (e) { document.getElementById("error").textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
+    }
+    document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+    onLogout(() => { if (edits.size && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return false; edits.clear(); });
+    if (savedPass("admin")) unlock(savedPass("admin"));
+  </script>
+</body>
+</html>
