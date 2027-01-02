@@ -19,7 +19,7 @@
   <script type="module">
     import { loadCamp, callServer, esc } from "../assets/common.js";
     import { planView, checkPlan, mergeDay, groupCells, cellKind, rowKind, draftEdits, personDay, editKey, slotOf } from "../assets/plan.js";
-    import { teacherDays, STATES, STATE_NOTE, flowOf, minutes } from "../assets/programs.js";
+    import { teacherDays, STATES, STATE_NOTE, stateLabel, flowOf, minutes } from "../assets/programs.js";
     import { namePicker, toggleName } from "../assets/people.js";
     import { PRINTS } from "../assets/prints.js";
     import { makePdf } from "../assets/pdf.js";
@@ -51,7 +51,7 @@
         <tr class="group-row"><th class="c-time">${d.d + 1}일차</th><th class="c-title">${esc(d.label)}</th><th colspan="3"></th>${groupCells(d).map((g) => `<th colspan="${g.cols}">${esc(g.text)}</th>`).join("")}</tr></thead>
         <tbody>${d.rows.map((r, i) => { const open = press(ownId(r.id), `data-program="${esc(r.id)}"`, `${r.title} 담당과 내용 고치기`), span = `rowspan="${main[i]}"`;
           return `<tr class="${main[i] ? "first" : ""}"><th class="c-time" scope="row">${r.time}<small>~${r.end}</small></th>
-            ${main[i] ? `<td class="c-title ${rowKind(r)}" ${span} ${open}><b>${esc(r.title)}</b>${r.item.sub ? `<small>${esc(r.item.sub)}</small>` : ""}${r.state === "제안" ? `<small class="muted">제안</small>` : ""}</td><td class="c-owner ${faint(r.owner)}" ${span} ${open}>${esc(r.owner.text) || `<span class="pending">미정</span>`}</td>` : ""}
+            ${main[i] ? `<td class="c-title ${rowKind(r)}" ${span} ${open}><b>${esc(r.title)}</b>${r.item.sub ? `<small>${esc(r.item.sub)}</small>` : ""}${r.state === "제안" ? `<small class="muted">(미확정)</small>` : ""}</td><td class="c-owner ${faint(r.owner)}" ${span} ${open}>${esc(r.owner.text) || `<span class="pending">미정</span>`}</td>` : ""}
             <td class="c-detail pre">${esc(r.detail)}</td>
             ${main[i] ? `<td class="c-place ${faint(r.place)}" ${span}>${esc(r.place.text)}</td>` : ""}
             ${lines[i].map((c) => `<td class="k-${cellKind(c.text) || "none"} ${faint(c)} ${c.changed ? "changed" : ""} ${c.clash ? "clash" : ""} ${!c.text && c.unknown ? "unknown" : ""}" rowspan="${c.rows}" colspan="${c.cols}" ${c.off ? "" : press(d.rows.slice(i, i + c.rows).some(ownRow), `data-cell="${i}|${c.rows}|${c.col}|${c.cols}"`, `${r.time} ${c.names.join(", ")} ${c.text || "비어 있음"}`)}>${c.off ? `<small>불참</small>` : `<span>${esc(c.text)}</span>`}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>`;
@@ -74,7 +74,7 @@
         });
         const detail = b.rows.map((r) => r.detail).filter(Boolean).join("\n"), part = (x) => (x.time === first.time && x.end === end ? "" : `${x.time}~${x.end}`);
         const line = (x, body, cls) => (between(d, x.time, x.end) ? `<button type="button" class="duty-line ${cls}" data-duty="${x.time}|${x.end}|${esc(x.names.join(","))}|${esc(x.text)}">${body}</button>` : `<div class="duty-line ${cls}">${body}</div>`);
-        return `<div class="card slot" id="s-${esc(b.id)}"><div class="slot-head"><span class="muted">${first.time}~${end}</span><b>${esc(first.title)}</b>${first.state === "확정" ? "" : `<span class="badge">${esc(first.state || "")}</span>`}
+        return `<div class="card slot" id="s-${esc(b.id)}"><div class="slot-head"><span class="muted">${first.time}~${end}</span><b>${esc(first.title)}</b>${first.state === "확정" ? "" : `<span class="badge">${esc(stateLabel(first.state))}</span>`}
             <span class="muted">담당 <span class="${faint(first.owner)}">${esc(first.owner.text) || "미정"}</span> · 장소 <span class="${faint(first.place)}">${esc(first.place.text) || "미정"}</span></span></div>
           ${detail ? `<details><summary>세부 항목</summary><p class="pre">${esc(detail)}</p></details>` : ""}
           ${[...duties.values()].sort((x, y) => x.time.localeCompare(y.time)).map((x) => line({ ...x, text: x.v.text }, `<span class="dot k-${cellKind(x.v.text) || "none"}"></span><b class="${faint(x.v)}">${esc(x.v.text)}</b> <span>${x.names.map(esc).join(", ")}</span>${part(x) ? ` <small>${part(x)}</small>` : ""}`, "")).join("")}
@@ -191,7 +191,7 @@
       const guess = shown()[n].rows.find((r) => r.id === id)?.owner, box = dialog(`<h2>${esc(p.title)}</h2><p class="muted" style="margin:0 0 10px">${esc(days[n].label)} ${p.start}~${p.end}</p>
         <form><div class="field"><label for="p-owner">담당자</label><input class="input" id="p-owner" ${lock} autocomplete="off" value="${esc(p.owner)}" placeholder="${guess?.draft ? `초안: ${esc(guess.text)}` : "이름을 누르거나 직접 적기"}"><div class="tags" id="p-who" style="margin-top:8px" ${lock ? "hidden" : ""}></div></div>
         <div class="two"><div class="field"><label for="p-place">장소</label><input class="input" id="p-place" value="${esc(p.place)}"></div>
-          <div class="field"><label for="p-state">상태</label><select class="input" id="p-state" ${lock}>${STATES.filter((s) => s !== "뺌").map((s) => `<option ${s === p.state ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>
+          <div class="field"><label for="p-state">상태</label><select class="input" id="p-state" ${lock}>${STATES.filter((s) => s !== "뺌").map((s) => `<option value="${s}" ${s === p.state ? "selected" : ""}>${stateLabel(s)}</option>`).join("")}</select></div></div>
         <div class="field"><label for="p-flow">세부 항목</label><p class="muted" style="margin:0 0 6px">한 줄에 "10분 | 할 일"처럼 적으면 시각을 계산해 표에 넣어요.</p><textarea class="input" id="p-flow" rows="6">${esc(p.flow)}</textarea><p class="muted" id="p-sum" style="margin:6px 0 0"></p></div>
         ${inner.length ? `<p class="muted">이 시간 안의 선생님 순서: ${inner.map((x) => `<button type="button" class="link" data-inner="${esc(x.id)}">${x.start} ${esc(x.title)}</button>`).join(", ")}</p>` : ""}
         <p><a href="../programs/#${esc(id)}">${lock ? "진행 방법과 준비물도 고치기" : "시각, 이름, 진행 방법까지 모두 고치기"}</a></p>
