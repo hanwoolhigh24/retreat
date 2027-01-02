@@ -8,32 +8,11 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="../" id="brand">수련회 한눈에</a>
-      <nav class="nav" id="nav" hidden>
-        <a href="#counts">신청·참석</a>
-        <a href="#plan">타임스케줄</a>
-        <a href="../print/">출력물</a>
-        <a href="#briefing">브리핑</a>
-        <a href="#timeline">타임라인</a>
-        <a href="#programs">프로그램</a>
-        <a href="#pastor">말씀 방향</a>
-        <a href="../worship/">예배·콘티</a>
-        <a href="#groups">조편성</a>
-        <a href="#place">배치도·방</a>
-        <a href="#roles">역할</a>
-        <a href="#supplies">물품</a>
-        <a href="#sound">음향</a>
-        <a href="#night">불침번</a>
-        <a href="#rides">이동</a>
-        <a href="#budget">예산·결산</a>
-        <a href="#more">더보기</a>
-        <a href="../history/" id="history" hidden>수정 기록</a>
-        <a href="#" id="logout">잠금</a>
-      </nav>
-    </div>
-  </header>
+  <header class="topbar site"><script src="../assets/nav.js"></script>
+    <nav class="subnav" id="nav" aria-label="이 화면에서 찾기" hidden>
+      <a href="#counts">신청·참석</a><a href="#briefing">브리핑</a><a href="#timeline">타임라인</a><a href="#pastor">말씀 방향</a><a href="#roles">역할</a>
+      <a href="#supplies">물품</a><a href="#sound">음향</a><a href="#night">불침번</a><a href="#rides">이동</a><a href="#budget">예산·결산</a>
+    </nav></header>
 
   <main id="app">
     <form class="lock" id="lock">
@@ -48,6 +27,7 @@
 
   <script type="module">
     import { loadCamp, callServer, openView, esc, daysUntil } from "../assets/common.js";
+    import { savedPass, onLogout } from "../assets/login.js";
     import { answersHtml } from "../assets/questions.js";
     import { taskState, programs } from "../assets/progress.js";
     import { checkPlan } from "../assets/plan.js";
@@ -55,11 +35,10 @@
     import { attendTable } from "../assets/attend-table.js";
     import { planHtml, FLOOR_NAMES, LEGEND, headcount } from "../assets/floorplan.js";
 
-    const quiz = await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json();
+    const quiz = await (await fetch("../data/pastor-questions.json")).json();
 
     let redraw = () => {}, timer, budgetNow, ledgerNow = null;
     const camp = await loadCamp("..", { onUpdate: (now) => { Object.assign(camp, now); redraw(); } });
-    const KEY = "teacher-pw";
 
     const { endpoint } = camp.register;
 
@@ -433,8 +412,6 @@
     async function unlock(pw) {
       const data = await load(pw);
       admin = !!data.canEdit; password = pw;
-      document.getElementById("history").hidden = !admin;
-      sessionStorage.setItem(admin ? "admin-pw" : KEY, pw);
       render(data);
       if (location.hash) openHash();
       if (endpoint) { alertTimer = setTimeout(watchAlerts, 120000); document.addEventListener("visibilitychange", watchAlerts); }
@@ -452,13 +429,10 @@
         btn.disabled = false; btn.textContent = "열기";
       }
     });
-    document.getElementById("logout").addEventListener("click", (e) => {
-      e.preventDefault(); sessionStorage.removeItem(KEY); sessionStorage.removeItem("admin-pw"); location.reload();
-    });
+    onLogout();
 
-    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem(KEY);
+    const saved = savedPass();
     if (saved) {
-      document.getElementById("error").textContent = "불러오는 중…";
       unlock(saved).catch((e) => { document.getElementById("error").textContent = e.message; });
     }
   </script>
