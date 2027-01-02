@@ -2,6 +2,9 @@
 import { esc } from "./common.js";
 import { names, missing } from "./slots.js";
 
+/** 주요역할이 PM인 일은 전체를 살피는 자리라 다른 일과 시간이 겹쳐도 된다. Code.gs의 OVERLAP_FREE와 같다 */
+export const overlapFree = (role) => /\bPM\b/i.test(role || "");
+
 /** duties: [{ who, what, slots, key }]. key가 같으면 한 가지 일로 보고 겹침에서 뺀다. */
 export const clashes = (duties, who, slots, key) => duties
   .filter((d) => d.who === who && !(key && d.key === key))
