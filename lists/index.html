@@ -26,14 +26,14 @@
     const { endpoint } = (await (await fetch("../data/camp.json")).json()).register;
     const app = document.getElementById("app");
     const PRINT = { supplies: "supplies", escape: "escape", rides: "rides", awards: "awards", night: "night", sound: "sound" };
-    let pw, data, key = location.hash.slice(1) || "supplies", find = "", empty = false, mineOnly = false, side = "go", open = "", seq = 0;
+    let pw, data, [key = "supplies", only] = location.hash.slice(1).split("/"), find = "", empty = false, mineOnly = only === "mine", side = "go", open = "", seq = 0;
     const opened = new Set();
     // 목록마다 아직 저장하지 않은 것: 고친 칸, 지울 줄, 더한 줄
     const drafts = {};
     const draft = (k = key) => (drafts[k] ||= { edits: new Map(), removes: new Set(), adds: [] });
     const waiting = (k) => { const d = drafts[k]; return d ? d.edits.size + d.removes.size + d.adds.length : 0; };
     const total = () => Object.keys(drafts).reduce((n, k) => n + waiting(k), 0);
-    addEventListener("beforeunload", (e) => { if (total()) e.preventDefault(); });
+    addEventListener("beforeunload", (e) => { if (total() || sex.size) e.preventDefault(); });
 
     const list = () => data.lists[key];
     const need = () => list().need;
@@ -125,10 +125,14 @@
         ${hidden ? `<p class="muted" style="margin-top:12px">모든 시간에 오지 않는다고 답한 ${hidden}명은 뺐어요.</p>` : ""}`;
     }
 
+    const sex = new Map(), sexOf = (p) => (sex.has(p.name) ? sex.get(p.name) : p.gender || ""); // 아직 저장하지 않은 성별
     const staffHtml = (message = "") => `<p class="lead">모든 화면에서 고르는 선생님 이름이에요. 시트의 高쌤 탭과 같아요.</p>
       ${data.canEdit ? `<form class="list-find" id="staff-form"><input class="input" id="staff-name" placeholder="더할 선생님 이름" aria-label="더할 선생님 이름" maxlength="20" required><button class="btn primary" type="submit">더하기</button></form>` : `<p class="muted">이름은 관리자가 더해요.</p>`}
       <p class="muted" id="staff-note" role="status">${esc(message)}</p>
-      <div class="card tags">${data.staff.map((p) => `<span class="tag">${esc(p.name)}</span>`).join("")}</div>
+      ${data.canEdit && data.genders ? `<div class="card"><h3 style="margin:0 0 4px;font-size:16px">성별</h3><p class="muted" style="margin:0 0 8px">현황표의 남녀 인원과 방 배정에 써요. 모두 고른 뒤 저장을 누르세요.</p>
+        ${data.staff.map((p) => `<div class="sex-row"><span>${esc(p.name)}</span><span class="tags">${["남", "여"].map((g) => `<button type="button" class="tag person" data-sex="${g}" data-who="${esc(p.name)}" aria-label="${esc(p.name)} ${g}" aria-pressed="${sexOf(p) === g}">${g}</button>`).join("")}</span></div>`).join("")}
+        <p style="margin:12px 0 0"><button class="btn primary" type="button" id="sex-save" ${sex.size ? "" : "disabled"}>성별 저장</button></p></div>`
+      : `<div class="card tags">${data.staff.map((p) => `<span class="tag">${esc(p.name)}</span>`).join("")}</div>`}
       <p style="margin:12px 0 0"><a class="btn" href="../attend/">참석 여부 적기</a></p>`;
 
     function draw(message = "", bad = false) {
@@ -184,6 +188,21 @@
       else if (d.empty !== undefined) { empty = !empty; redraw(); }
       else if (d.mine !== undefined) { mineOnly = !mineOnly; redraw(); }
       else if (t.id === "undo") { if (confirm("저장하지 않은 내용을 모두 되돌릴까요?")) { for (const k of Object.keys(drafts)) delete drafts[k]; open = ""; redraw(); } }
+      else if (d.sex) {
+        const p = data.staff.find((x) => x.name === d.who), v = sexOf(p) === d.sex ? "" : d.sex;
+        if (v === (p.gender || "")) sex.delete(p.name); else sex.set(p.name, v);
+        redraw(); app.querySelector(`[data-sex="${d.sex}"][data-who="${CSS.escape(d.who)}"]`).focus({ preventScroll: true });
+      }
+      else if (t.id === "sex-save") {
+        app.inert = true; t.textContent = "저장하는 중…";
+        const say = (m, bad) => { const n = document.getElementById("staff-note"); n.className = bad ? "error" : "muted"; n.textContent = m; n.scrollIntoView({ block: "center" }); };
+        try {
+          const value = Object.fromEntries(data.staff.map((p) => [p.name, sexOf(p)]).filter((x) => x[1]));
+          const r = await callServer(endpoint, { action: "save", password: pw, key: "genders", value, version: data.genders.version });
+          data.genders.version = r.version; for (const p of data.staff) p.gender = value[p.name] || ""; sex.clear(); redraw(); say("성별을 저장했어요.");
+        } catch (err) { redraw(); say(err.message, true); }
+        app.inert = false;
+      }
       else if (t.id === "save") save();
     });
 
@@ -237,7 +256,7 @@
       e.preventDefault();
       const name = document.getElementById("staff-name").value.trim(), note = document.getElementById("staff-note");
       app.inert = true; note.className = "muted"; note.textContent = "더하는 중…";
-      try { data.staff = (await callServer(endpoint, { action: "staffAdd", password: pw, name })).people; redraw(); document.getElementById("staff-note").textContent = `${name} 선생님을 더했어요. 참석 여부도 적어 주세요.`; }
+      try { const was = data.staff; data.staff = (await callServer(endpoint, { action: "staffAdd", password: pw, name })).people.map((p) => ({ ...p, gender: was.find((x) => x.name === p.name)?.gender || "" })); redraw(); document.getElementById("staff-note").textContent = `${name} 선생님을 더했어요. 참석 여부도 적어 주세요.`; }
       catch (err) { note.className = "error"; note.textContent = err.message; }
       app.inert = false;
     });
@@ -252,8 +271,8 @@
       } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
     }
     document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
-    onLogout(() => { if (total() && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return false; for (const k of Object.keys(drafts)) delete drafts[k]; });
-    addEventListener("hashchange", () => { if (data) { key = location.hash.slice(1); open = ""; draw(); } });
+    onLogout(() => { if ((total() || sex.size) && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return false; for (const k of Object.keys(drafts)) delete drafts[k]; sex.clear(); });
+    addEventListener("hashchange", () => { if (data) { [key, only] = location.hash.slice(1).split("/"); mineOnly = only === "mine"; open = ""; draw(); } });
     if (savedPass()) unlock(savedPass());
   </script>
 </body>
