@@ -30,7 +30,7 @@
     const roomOf = (label) => data.rooms.find((r) => r.names.includes(label));
     const person = (label) => data.people.find((p) => p.label === label);
     const about = (p) => (p.kind !== "학생" ? p.kind : `고${p.grade}${p.gender ? ` ${p.gender}` : ""}`);
-    const FILTERS = { 전체: () => true, 남학생: (p) => p.gender === "남", 여학생: (p) => p.gender === "여", 교사: (p) => p.kind !== "학생" };
+    const FILTERS = { 전체: () => true, 남학생: (p) => p.kind === "학생" && p.gender === "남", 여학생: (p) => p.kind === "학생" && p.gender === "여", 교사: (p) => p.kind !== "학생" };
 
     // 저녁에 참석하지 않으면 그날 자지 않을 가능성이 크다
     const nightNote = (p) => {
@@ -46,10 +46,10 @@
         for (const n of r.names) {
           const p = person(n);
           if (!p) list.push(`${r.room}: "${n}" 이름이 명단에 없어요.`);
-          else if (r.gender && p.gender && r.gender !== p.gender) list.push(`${r.room}: ${n}님은 ${p.gender}학생인데 ${r.gender}자 방이에요.`);
+          else if (r.gender && p.gender && r.gender !== p.gender) list.push(`${r.room}: ${n}님은 ${p.kind === "학생" ? `${p.gender}학생` : `${p.gender}자 선생님`}인데 ${r.gender}자 방이에요.`);
         }
         const genders = new Set(r.names.map((n) => person(n)?.gender).filter(Boolean));
-        if (genders.size > 1) list.push(`${r.room}: 남학생과 여학생이 함께 있어요.`);
+        if (genders.size > 1) list.push(`${r.room}: 남자와 여자가 함께 있어요.`);
       }
       const all = data.rooms.flatMap((r) => r.names);
       new Set(all.filter((n, i) => all.indexOf(n) !== i)).forEach((n) => list.push(`${n}님이 두 방에 있어요.`));
