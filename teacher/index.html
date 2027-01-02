@@ -10,7 +10,7 @@
 <body>
   <header class="topbar site"><script src="../assets/nav.js"></script>
     <nav class="subnav" id="nav" aria-label="이 화면에서 찾기" hidden>
-      <a href="#counts">신청·참석</a><a href="#briefing">브리핑</a><a href="#timeline">타임라인</a><a href="#pastor">말씀 방향</a><a href="#roles">역할</a>
+      <a href="#mine">내 할 일</a><a href="#counts">신청·참석</a><a href="#briefing">브리핑</a><a href="#timeline">타임라인</a><a href="#pastor">말씀 방향</a><a href="#roles">역할</a>
       <a href="#supplies">물품</a><a href="#sound">음향</a><a href="#night">불침번</a><a href="#rides">이동</a><a href="#budget">예산·결산</a>
     </nav></header>
 
@@ -32,6 +32,7 @@
     import { taskState, programs } from "../assets/progress.js";
     import { checkPlan } from "../assets/plan.js";
     import { teacherDays } from "../assets/programs.js";
+    import { mineHtml } from "../assets/mine.js";
     import { attendTable } from "../assets/attend-table.js";
     import { planHtml, FLOOR_NAMES, LEGEND, headcount } from "../assets/floorplan.js";
 
@@ -149,15 +150,11 @@
       document.getElementById("nav").hidden = false;
       document.getElementById("app").innerHTML = `
         <div class="hero" style="padding-bottom:8px">
-          <span class="eyebrow">선생님용 · ${esc(t.updated)} 기준</span>
-          <h1 style="font-size:26px">${esc(camp.meta.label)}</h1>
-          <div class="dday">${d > 0 ? `D-${d}` : d === 0 ? "D-DAY" : "종료"}</div>
-          <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}</p>
+          <h1 style="font-size:26px">${d > 0 ? `수련회까지 <span class="dnum">${d}일</span>` : d === 0 ? "오늘 수련회를 시작해요" : esc(camp.meta.label)}</h1>
+          <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}<br>${esc(t.updated)} 기준</p>
         </div>
-
         <div id="alerts"></div>
-        <div class="quick-links"><a class="btn" href="../register/">학생 참가 신청서</a><a class="btn" href="../attend/">선생님 참석 접수</a>
-          ${t.people ? `<a class="btn" href="#students">학생 신청 현황</a><a class="btn" href="#staff">선생님 참석 현황</a>` : ""}<a class="btn" href="../programs/">프로그램 일정</a><a class="btn" href="../roles/">담당 지정</a><a class="btn" href="../groups/">조편성</a><a class="btn" href="../lists/">준비 목록 고치기</a><a class="btn" href="../print/">출력물 PDF</a>${t.escape?.length ? `<a class="btn" href="#escape">방탈출 한 장 요약</a>` : ""}</div>
+        ${mineHtml(t, camp)}
 
         ${t.warnings.length ? `<div class="notice-box" style="margin-top:16px">${t.warnings.map(esc).join("<br>")}</div>` : ""}
 
@@ -191,37 +188,37 @@
           <div id="timeline-body"></div>
         </section>
 
-        <section id="programs">
+        <details class="fold" id="fold-programs"><summary>프로그램별 준비</summary><section id="programs">
           <h2>프로그램별 준비</h2>
           <p class="lead">날짜를 누르면 프로그램마다 무엇이 정해졌는지 나와요. 시간과 세부계획은 <a href="../programs/">프로그램 일정</a>에서 보고 고쳐요.</p>
           <div id="programs-body"></div>
-        </section>
+        </section></details>
 
-        ${t.escape?.length ? `<section id="escape">
+        ${t.escape?.length ? `<details class="fold" id="fold-escape"><summary>방탈출 한 장 요약</summary><section id="escape">
           <h2>방탈출 한 장 요약</h2>
           <p class="lead">선생님들 참고용이에요. 학생에게는 보여 주지 마세요. 고치면 여기와 PDF, 시트가 함께 바뀌어요.</p>
           <div class="card"><dl class="facts">${t.escape.map((x) => `<div><dt>${esc(x.item)}</dt><dd class="pre">${esc(x.text)}</dd></div>`).join("")}</dl>
             <p style="margin:14px 0 0"><a class="btn" href="../lists/#escape">고치기</a> <a class="btn" href="../print/#escape">PDF로 받기</a></p></div>
-        </section>` : ""}
+        </section></details>` : ""}
 
-        <section id="pastor">
+        <details class="fold" id="fold-pastor"><summary>말씀 방향</summary><section id="pastor">
           <h2>말씀 방향</h2>
           <p class="lead">담당 교역자가 알려 주신 내용 전문이에요. 답이 바뀌면 여기도 바뀌어요.</p>
           ${answersHtml(quiz, t.pastor || {})}
-        </section>
+        </section></details>
 
-        <section id="groups">${groupsHtml(t.groups)}</section>
+        <details class="fold" id="fold-groups"><summary>조편성</summary><section id="groups">${groupsHtml(t.groups)}</section></details>
 
-        <section id="place"></section>
+        <details class="fold" id="fold-place"><summary>이삭의 집 배치도</summary><section id="place"></section></details>
 
-        <section id="find">
-          <h2>내 할 일 찾기</h2>
+        <details class="fold many" id="fold-sheet"><summary>예배 담당, 역할, 물품, 음향, 불침번, 이동</summary><section id="find">
+          <h2>이름으로 찾기</h2>
           <input class="input" id="name-filter" type="search" aria-label="이름으로 찾기" placeholder="이름을 적으면 맡은 일만 보여요" autocomplete="off">
           <p class="muted" style="margin:8px 0 0">할 일과 담당은 <a href="../roles/">담당 지정</a>에서, 물품, 음향, 불침번은 <a href="../lists/">준비 목록</a>에서 고쳐요.${t.sheetUrl ? ` 같은 내용이 <a href="${esc(t.sheetUrl)}" target="_blank" rel="noopener">구글 시트</a>에도 있어요.` : ""}</p>
         </section>
-        <div id="from-sheet"></div>
+        <div id="from-sheet"></div></details>
 
-        <section id="budget"></section>
+        <details class="fold" id="fold-budget"><summary>예산과 결산</summary><section id="budget"></section></details>
 
         <section id="more">
           <h2>더보기</h2>
@@ -398,16 +395,17 @@
     }
     function view(r) {
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
-      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: { ...r.tabs, rides: r.rides || [] }, rooms: r.rooms, groups: r.groups, counts: r.counts, canEdit: r.canEdit, alerts: r.alerts, plan: r.plan, escape: r.escape, programs: r.programs, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
+      return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: { ...r.tabs, rides: r.rides || [] }, rooms: r.rooms, groups: r.groups, counts: r.counts, canEdit: r.canEdit, who: r.who, alerts: r.alerts, plan: r.plan, escape: r.escape, programs: r.programs, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
 
     // 주소나 단추로 가는 곳이 접힌 명단이면 펼쳐 준다
     function openHash() {
       const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if (el?.tagName === "DETAILS") el.open = true;
+      for (let box = el; box; box = box.parentElement) if (box.tagName === "DETAILS") box.open = true; // 접어 둔 곳에 있으면 펼친다
       el?.scrollIntoView();
     }
     addEventListener("hashchange", openHash);
+    document.getElementById("nav").addEventListener("click", () => setTimeout(openHash)); // 같은 곳을 다시 눌러도 펼친다
 
     async function unlock(pw) {
       const data = await load(pw);
