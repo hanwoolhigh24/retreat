@@ -18,7 +18,7 @@
   </main>
 
   <script type="module">
-    import { callServer, esc } from "../assets/common.js";
+    import { callServer, openView, esc } from "../assets/common.js";
     import { LABELS } from "../assets/slots.js";
     import { namePicker, toggleName } from "../assets/people.js";
     import { isMine, leads } from "../assets/who.js";
@@ -246,7 +246,7 @@
       const error = document.getElementById("error"), btn = document.querySelector("#lock button");
       btn.disabled = true; btn.textContent = "불러오는 중…";
       try {
-        data = await callServer(endpoint, { action: "lists", password });
+        data = await openView(endpoint, { action: "lists", password }, (now) => { data = now; draw(); });
         pw = password; sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
         document.getElementById("logout").hidden = false;
         draw();
