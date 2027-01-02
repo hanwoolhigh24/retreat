@@ -59,17 +59,31 @@ a, button, label, summary { touch-action: manipulation; -webkit-tap-highlight-co
 .topbar.site .topbar-inner, .wide .topbar.site .topbar-inner { max-width: 1240px; }
 .site .nav { margin-left: 8px; flex: 1; }
 .site .nav span { display: flex; gap: 4px; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
-.site .nav span[hidden], .logout[hidden] { display: none; }
-.logout { display: flex; align-items: center; min-height: 44px; flex: none; margin-left: auto; padding: 0 4px; color: var(--ink-2); font-size: 15px; text-decoration: none; }
+.site .nav span[hidden] { display: none; }
+.me, .menu-open { display: flex; align-items: center; gap: 6px; min-height: 44px; flex: none; border: 0; background: none; padding: 0 4px; font: inherit; font-size: 15px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.me { margin-left: auto; color: var(--ink); font-weight: 600; }
+.me[hidden], .menu-open { display: none; }
+.menu-sheet { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; border: 0; border-radius: 18px; padding: 8px 20px 20px; color: var(--ink); background: #fff; }
+.menu-sheet::backdrop { background: rgb(15 25 40 / .45); }
+.menu-head { display: flex; align-items: center; justify-content: space-between; min-height: 60px; font-size: 18px; }
+.menu-group[hidden], .menu-me [hidden] { display: none; }
+.menu-group h2 { margin: 14px 0 6px; font-size: 14px; color: var(--ink-2); }
+.menu-group > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.menu-group a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--bg); color: var(--ink); font-weight: 600; text-decoration: none; }
+.menu-group a[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.menu-me { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
+.menu-me a, .menu-me button { display: flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: inherit; font-size: 15px; color: var(--accent); cursor: pointer; text-decoration: none; }
 .subnav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: 1240px; margin: 0 auto; padding: 0 8px; box-shadow: inset 0 1px var(--line); }
 .subnav[hidden] { display: none; }
 .subnav::-webkit-scrollbar { display: none; }
 .subnav a { display: flex; align-items: center; min-height: 44px; flex: none; padding: 0 9px; color: var(--ink-2); font-size: 14px; text-decoration: none; white-space: nowrap; }
 .subnav a[aria-current] { color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px var(--accent); }
+@media (max-width: 640px) { .menu-sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); } }
 @media (max-width: 1099px) {
   .topbar.site { top: -44px; }
   .site .topbar-inner { height: auto; flex-wrap: wrap; gap: 0; }
-  .site .nav { order: 3; flex: none; width: calc(100% + 32px); margin: 0 -16px; padding: 2px 28px 4px 8px; }
+  .topbar.site .topbar-inner .nav { order: 3; flex: none; width: calc(100% - 76px); margin: 0 0 0 -8px; padding: 2px 24px 4px 0; }
+  .site .menu-open { display: flex; order: 4; margin-left: auto; color: var(--accent); font-weight: 600; }
 }
 /* 로그인이 남아 있으면 비밀번호 칸 대신 불러오는 중이라고만 보여 준다. 금방 열리면 아무것도 나오지 않는다 */
 .in .lock { animation: appear .2s .4s both; }
@@ -526,7 +540,7 @@ button.duty-line, button.my-line { cursor: pointer; }
 .slot-end { display: flex; gap: 8px; margin: 10px 0 0; }
 .my-line { display: grid; grid-template-columns: 104px 1fr; gap: 8px; width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; }
 .my-line:first-child { border-top: 0; } .my-line small { display: block; color: var(--ink-3); font-size: 14px; }
-.link { border: 0; background: none; padding: 6px 0; font: inherit; color: var(--accent); text-decoration: underline; text-align: left; cursor: pointer; }
+.link { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-align: left; cursor: pointer; }
 .wide-ask { width: min(640px, calc(100vw - 24px)); }
 .wide-ask .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } .wide-ask .two .input { min-width: 0; }
 .wide-ask .ask-end { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); position: sticky; bottom: -20px; background: #fff; padding: 10px 0; margin-bottom: -10px; }
@@ -563,9 +577,8 @@ button.duty-line, button.my-line { cursor: pointer; }
 .list-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .list-tools .tabs { width: 100%; margin: 0; }
 
-/* 지금 고치는 사람 */
-.who-bar { max-width: var(--max); margin: 0 auto; padding: 8px 16px 0; display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
-.who-bar .link { min-height: 44px; }
+/* 지난 내용을 먼저 보여 줄 때의 안내 */
+.who-bar { max-width: var(--max); margin: 0 auto; padding: 4px 16px 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
 .wide .who-bar { max-width: 1760px; }
 .ask-end.one { grid-template-columns: 1fr; }
 
@@ -576,5 +589,43 @@ button.duty-line, button.my-line { cursor: pointer; }
 .log-head { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; color: var(--ink-2); }
 .log-head b { color: var(--ink); }
 .tags[hidden] { display: none; }
-.who-check { margin-right: auto; color: var(--ink-2); }
-.who-bar { flex-wrap: wrap; }
+
+/* 선생님용 화면의 제목. 본문이 빨리 나오게 위아래를 좁힌다 */
+.site ~ main .hero { padding-top: 20px; }
+.site ~ main .hero h1 { margin: 0 0 4px; }
+.lock-note { margin: 14px 0 0; font-size: 14px; }
+.help { border: 0; padding: 0; }
+.help summary { display: inline-flex; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.help summary::after { color: inherit; }
+.help p { margin: 0 0 8px; font-size: 15px; }
+/* 바꾼 것이 없으면 저장 막대로 화면을 가리지 않는다 */
+.cta-bar:has(#save:disabled):has(#note:empty) { display: none; }
+/* 묶음의 개수는 펼치는 표시 옆에 둔다 */
+.group > summary { gap: 10px; }
+.group > summary > .muted { margin-left: auto; font-weight: 500; text-align: right; }
+.tools { border: 0; padding: 0; }
+.tools summary { gap: 6px; padding: 0 8px; color: var(--accent); font-size: 15px; }
+.tools > div { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+.tools[open] { width: 100%; }
+
+/* 내 할 일 */
+.dnum { color: var(--accent); }
+.site ~ main #mine, .site ~ main #admin-work { margin-top: 12px; }
+.todos { padding-top: 4px; padding-bottom: 4px; }
+.todo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.todo:first-child { border-top: 0; }
+.todo b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.todo small { display: block; color: var(--ink-2); font-size: 14px; }
+.todo .badge { flex: none; }
+.todo-more .todo:first-of-type { border-top: 0; }
+@media (hover: hover) { .todo:hover b, .menu-group a:hover { color: var(--accent); } }
+
+/* 접어 둔 묶음 */
+.fold { margin-top: 10px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.fold:first-child { border-top: 1px solid var(--line); }
+.fold > summary { min-height: 56px; font-size: 17px; }
+.fold > section, .fold #from-sheet > section { margin-top: 4px; padding-bottom: 12px; }
+.fold:not(.many) > section > h2:first-child { display: none; }
+.fold .card { box-shadow: none; }
+#programs-body a { display: inline-block; padding: 6px 0; }
+.rooms > .card + .card { margin-top: 0; }

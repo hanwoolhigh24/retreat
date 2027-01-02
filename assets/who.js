@@ -4,7 +4,7 @@ import { esc } from "./common.js";
 const NAME = "camp-me", AGAIN = "camp-me-again", SKIP = "camp-me-skip";
 export const ROLE = { admin: "관리자", leader: "리더" };
 const get = (box, k) => { try { return box.getItem(k) || ""; } catch { return ""; } };
-let again = !!get(sessionStorage, AGAIN); // '이름 바꾸기'를 누르고 다시 연 화면
+let again = !!get(sessionStorage, AGAIN); // 메뉴에서 '이름 바꾸기'를 누르고 다시 연 화면 (nav.js)
 sessionStorage.removeItem(AGAIN);
 
 export const myName = () => (again ? "" : get(localStorage, NAME));
@@ -39,27 +39,26 @@ export function askName(who) {
   });
 }
 
-/** 위쪽 메뉴 아래에 지금 이름과 등급을 보여 준다. */
+/** 위쪽 줄의 단추에 지금 이름과 등급을 보여 준다. 누르면 전체 메뉴에서 이름을 바꾸거나 나갈 수 있다. */
 export function showWho(who) {
-  let bar = document.querySelector(".who-bar");
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.className = "who-bar";
-    document.querySelector(".topbar")?.after(bar);
-    bar.addEventListener("click", (e) => {
-      const b = e.target.closest("button");
-      if (!b) return;
-      if ("again" in b.dataset) { location.reload(); return; }
-      sessionStorage.setItem(AGAIN, "1"); sessionStorage.removeItem(SKIP); location.reload();
-    });
-  }
-  bar.innerHTML = `<span>${who.name && who.name !== ROLE[who.role] ? `<b>${esc(who.name)}</b> · ` : ""}${ROLE[who.role]}${who.name ? "" : " · 보기만 하는 중"}</span><button type="button" class="link">${who.name ? "이름 바꾸기" : "이름 고르기"}</button>`;
+  const me = document.getElementById("me");
+  if (!me) return;
+  me.hidden = false;
+  me.textContent = who.name ? (who.name === ROLE[who.role] ? who.name : `${who.name} · ${ROLE[who.role]}`) : "보기만 하는 중";
+  const rename = document.querySelector("[data-rename]");
+  if (rename) { rename.hidden = false; rename.textContent = who.name ? "이름 바꾸기" : "이름 고르기"; }
 }
 
 /** 보관한 내용을 보여 주는 동안의 안내. again이면 새로 보는 단추를 붙인다. */
 export function showCheck(text, again) {
-  const bar = document.querySelector(".who-bar");
-  if (!bar) return;
-  bar.querySelector(".who-check")?.remove();
-  if (text) bar.insertAdjacentHTML("afterbegin", `<span class="who-check" role="status">${text}${again ? ` <button type="button" class="link" data-again>새로 보기</button>` : ""}</span>`);
+  let bar = document.querySelector(".who-bar");
+  if (!text) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = "who-bar";
+    bar.setAttribute("role", "status");
+    document.querySelector(".topbar")?.after(bar);
+    bar.addEventListener("click", (e) => { if (e.target.closest("[data-again]")) location.reload(); });
+  }
+  bar.innerHTML = `<span class="who-check">${text}</span>${again ? `<button type="button" class="link" data-again>새로 보기</button>` : ""}`;
 }

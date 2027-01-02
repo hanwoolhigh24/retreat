@@ -16,7 +16,7 @@ export function keepLogin(x) {
   try { localStorage.setItem(KEY, JSON.stringify(x)); } catch { return; /* 저장 공간이 없으면 다음에 다시 로그인한다 */ }
   if (before) dropViews(); // 다른 등급으로 다시 로그인했다
   if ($("logout")) $("logout").hidden = false;
-  if ($("admin-menu") && x.role === "admin") $("admin-menu").hidden = false;
+  if (x.role === "admin") document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = false));
 }
 
 export function dropLogin() {
