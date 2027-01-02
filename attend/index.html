@@ -31,8 +31,8 @@
       { title: "2월 13일(토)", items: [["d3am", "오전", "8시~돌아올 때"]] },
     ];
     const FIELDS = GROUPS.flatMap((g) => g.items.map((i) => i[0]));
-    const CHOICES = [["●", "참석"], ["×", "불참"], ["", "미정"]];
-    const NIGHTY = { n1: ["숙박", "안 함", "미정"], n2: ["숙박", "안 함", "미정"], bus: ["함께", "따로", "미정"] };
+    const CHOICES = [["●", "참석"], ["×", "불참"], ["", "비움"]];
+    const NIGHTY = { n1: ["숙박", "안 함", "비움"], n2: ["숙박", "안 함", "비움"], bus: ["함께", "따로", "비움"] };
     let pw, people = [], me = null, answers = {}, busy = false;
     const dirty = () => me && FIELDS.some((k) => answers[k] !== me.answers[k]);
     const done = (p) => FIELDS.some((k) => p.answers[k]);
@@ -41,7 +41,7 @@
     function statusTable() {
       const list = people.filter(done);
       return !list.length ? "" : `<details class="card group" style="margin-top:20px"><summary>접수 현황 ${list.length}명</summary>${attendTable(list)}
-        <p class="muted" style="margin:8px 0 0">● 참석·숙박, × 안 함, – 미정</p></details>`;
+        <p class="muted" style="margin:8px 0 0">● 참석·숙박, × 안 함. 비워 둔 칸은 안 함으로 세요.</p></details>`;
     }
     // 이름 목록이 떠 있을 때만 시트의 최신 답으로 다시 그린다
     async function refresh() {
@@ -67,7 +67,7 @@
     function drawForm(message = "") {
       const labels = (k) => NIGHTY[k] || CHOICES.map((c) => c[1]);
       app.innerHTML = `<div class="hero" style="padding-bottom:12px"><button class="btn" type="button" id="back">← 다른 이름</button>
-          <h1 style="font-size:26px">${esc(me.name)}님</h1><p class="muted" style="margin:0">아직 모르는 칸은 '미정'으로 두고, 정해지면 다시 들어와 고쳐 주세요.</p></div>
+          <h1 style="font-size:26px">${esc(me.name)}님</h1><p class="muted" style="margin:0">오는 시간을 '참석'으로 눌러 주세요. 비워 둔 칸은 오지 않는 것으로 세요. 바뀌면 다시 들어와 고치면 돼요.</p></div>
         <div class="quick"><button class="btn" type="button" data-all="●">전체 참석</button><button class="btn" type="button" data-all="×">전체 불참</button></div>
         ${GROUPS.map((g) => `<section style="margin-top:20px"><h2>${g.title}</h2><div class="card att">
           ${g.items.map(([k, label, sub]) => `<fieldset class="att-row"><legend>${label}${sub ? ` <span class="muted">${sub}</span>` : ""}</legend>
