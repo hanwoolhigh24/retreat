@@ -90,8 +90,8 @@
       if (!t.programs.length) { app.innerHTML = `<div class="card muted" style="margin-top:24px">시트에 프로그램 탭이 아직 없어요.</div>`; return; }
       const list = t.programs.filter((p) => p.date === DATES[day]), gone = list.filter((p) => p.state === "뺌");
       app.innerHTML = `
-        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">프로그램 일정</h1>
-          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요. ${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 타임스케줄, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "내가 담당인 프로그램은 '고치기'로 내용을 고칠 수 있어요."}</p></div>
+        <div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">프로그램 일정</h1>
+          <p class="muted" style="margin:0">프로그램을 누르면 세부계획이 나와요.</p><details class="help"><summary>사용법</summary><p>${t.canEdit ? "고치면 안내 페이지의 일정, 선생님 페이지, 타임스케줄, PDF가 함께 바뀌어요. 시트의 '프로그램' 탭에서 고쳐도 돼요." : "내가 담당인 프로그램은 '고치기'로 내용을 고칠 수 있어요."}</p></details></div>
         ${notes.length ? `<div class="card att-note" role="status"><b>저장했어요</b><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
         <div class="tabs">${DATES.map((d, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${dayLabel(d)}</button>`).join("")}</div>
         ${list.filter((p) => p.state !== "뺌").map(card).join("")}
