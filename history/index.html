@@ -8,8 +8,7 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 수련회 한눈에</a>
-    <nav class="nav"><a href="../admin/">페이지 수정</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <header class="topbar site"><script src="../assets/nav.js"></script></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">관리자</span><h1>수정 기록</h1>
       <p class="muted">관리자 비밀번호로만 볼 수 있어요.</p>
@@ -18,11 +17,12 @@
   </main>
 
   <script type="module">
+    import { savedPass, onLogout } from "../assets/login.js";
     import { callServer, esc } from "../assets/common.js";
 
-    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
-    const app = document.getElementById("app"), KEY = "admin-pw", STEP = 300;
-    let data, count = STEP;
+    const { endpoint } = (await (await fetch("../data/camp.json")).json()).register;
+    const app = document.getElementById("app"), STEP = 300;
+    let pw, data, count = STEP;
     const pick = { name: "", where: "", find: "" };
     const load = (password) => callServer(endpoint, { action: "history", password, count });
     const nameOf = (r) => r.name || "이름 없음";
@@ -53,7 +53,7 @@
       const old = b.textContent;
       b.disabled = true; b.textContent = "불러오는 중…";
       if (b.id === "more") count += STEP * 2;
-      try { data = await load(sessionStorage.getItem(KEY)); const y = scrollY; draw(); scrollTo(0, y); }
+      try { data = await load(pw); const y = scrollY; draw(); scrollTo(0, y); }
       catch (err) { document.getElementById("note").textContent = err.message; b.disabled = false; b.textContent = old; }
     });
 
@@ -62,15 +62,13 @@
       btn.disabled = true; btn.textContent = "불러오는 중…";
       try {
         data = await load(password);
-        sessionStorage.setItem(KEY, password);
-        document.getElementById("logout").hidden = false;
+        pw = password;
         draw();
       } catch (e) { document.getElementById("error").textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
     }
     document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
-    document.getElementById("logout").addEventListener("click", (e) => { e.preventDefault(); sessionStorage.removeItem(KEY); sessionStorage.removeItem("teacher-pw"); location.reload(); });
-    const saved = sessionStorage.getItem(KEY);
-    if (saved) unlock(saved);
+    onLogout();
+    if (savedPass("admin")) unlock(savedPass("admin"));
   </script>
 </body>
 </html>
