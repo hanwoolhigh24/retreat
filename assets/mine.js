@@ -13,17 +13,19 @@ const more = (list, n) => (list.length <= n ? list.map(row).join("") : `${list.s
 export function myWork(t) {
   const { who, tabs } = t, me = (x) => isMine(who, x), out = [];
   const person = t.people?.staff.find((p) => p.name === who.name), blank = person ? Object.values(person.answers).filter((v) => !v).length : 0;
-  if (blank) out.push({ href: "../attend/", title: "참석 여부 적기", note: `아직 안 적은 칸이 ${blank}개 있어요`, tag: "먼저", sort: "0" });
+  if (blank) out.push({ href: "../attend/", title: "참석 여부 적기", note: "아직 답하지 않았어요", tag: "먼저", sort: "0" });
   for (const r of tabs.roles) {
     if (!(me(r.owner) || me(r.helpers)) || ["완료", "해당없음"].includes(r.status)) continue;
     const late = isDate(r.due) && daysUntil(r.due) < 0;
     out.push({ href: `../roles/#row-${r.row}`, title: r.detail.split("\n")[0], note: [me(r.owner) ? "리더" : "팀원", r.role, r.status].filter(Boolean).join(" · "), tag: isDate(r.due) ? `${day(r.due)}${late ? " 지남" : "까지"}` : "", late, sort: isDate(r.due) ? r.due : "8" });
   }
   for (const p of t.programs || []) if (p.state !== "뺌" && me(p.owner)) out.push({ href: `../programs/#${encodeURIComponent(p.id)}`, title: p.title, note: "프로그램 담당", tag: `${day(p.date)} ${p.start}`, sort: p.date });
-  const supplies = tabs.supplies.filter((r) => me(r.owner)), left = supplies.filter((r) => !/완료/.test(r.status)).length;
-  if (supplies.length) out.push({ href: "../lists/#supplies", title: `준비물품 ${supplies.length}개`, note: left ? `${left}개는 아직 준비 전이에요` : "모두 준비했어요", sort: "90" });
-  const sound = tabs.sound.filter((r) => me(r.owner)).length;
-  if (sound) out.push({ href: "../lists/#sound", title: `음향 장비 ${sound}개`, sort: "91" });
+  // 담당으로 적힌 것 가운데 아직 준비하지 않은 것만. 누르면 내 것만 보인다
+  const brief = (list) => list.slice(0, 3).map((r) => r.item).join(", ") + (list.length > 3 ? ` 외 ${list.length - 3}개` : "");
+  const supplies = tabs.supplies.filter((r) => me(r.owner) && !/완료/.test(r.status));
+  if (supplies.length) out.push({ href: "../lists/#supplies/mine", title: `내가 준비할 물품 ${supplies.length}개`, note: brief(supplies), sort: "90" });
+  const sound = tabs.sound.filter((r) => me(r.owner) && !/완료|해당/.test(r.source));
+  if (sound.length) out.push({ href: "../lists/#sound/mine", title: `내가 챙길 음향 장비 ${sound.length}개`, note: brief(sound), sort: "91" });
   for (const r of tabs.night) if (me(r.owner) && !/^20(1\d|2[0-6])\b/.test(r.date)) out.push({ href: "../lists/#night", title: "불침번", note: `${r.date} ${r.time}`, sort: "92" });
   const worship = tabs.worship.filter((r) => me(r.owner));
   if (worship.length) out.push({ href: "../worship/", title: "예배 담당", note: worship.map((r) => `${r.service} ${r.role}`).join(", "), sort: "93" });

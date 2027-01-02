@@ -637,3 +637,10 @@ button.duty-line, button.my-line { cursor: pointer; }
 .slot-line > .muted { flex: none; width: 36px; }
 .warn-text { color: #9a3412; }
 .night-row td { background: var(--accent-soft); font-weight: 600; }
+.head-count td small { display: block; white-space: nowrap; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.theme-box { margin: 14px 0 10px; padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.theme-box .theme { display: block; font-size: 18px; color: var(--accent); }
+.theme-box blockquote { margin: 10px 0; padding: 0 0 0 12px; border-left: 3px solid var(--accent); line-height: 1.6; }
+.theme-box p { margin: 10px 0 0; }
+.sex-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.sex-row:first-child { border-top: 0; }
