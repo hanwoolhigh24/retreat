@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar"><div class="topbar-inner"><span class="brand" id="brand">고등부 수련회</span><span class="muted" id="progress"></span></div></header>
+  <header class="topbar"><div class="topbar-inner"><span class="brand" id="brand">고등부 27' 겨울수련회</span><span class="muted" id="progress"></span></div></header>
   <main id="app"><p class="muted" style="padding:40px 0">불러오는 중…</p></main>
 
   <script type="module">
@@ -22,7 +22,6 @@
     const [camp, quiz] = await Promise.all(["camp", "pastor-questions"].map((n) => fetch(`../data/${n}.json`, { cache: "no-cache" }).then((r) => r.json())));
     const { endpoint } = camp.register;
     const questions = quiz.groups.flatMap((g) => g.questions);
-    document.getElementById("brand").textContent = camp.meta.label;
 
     const fmt = (d) => { const x = new Date(d + "T00:00:00"); return `${x.getMonth() + 1}월 ${x.getDate()}일(${"일월화수목금토"[x.getDay()]})`; };
 
