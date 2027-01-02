@@ -23,7 +23,7 @@
     import { namePicker, toggleName } from "../assets/people.js";
     import { slotOf } from "../assets/plan.js";
     import { ownsProgram } from "../assets/who.js";
-    import { DATES, STATES, STATE_NOTE, dayLabel, minutes, clockOf, flowOf, overlaps, wrongSlots, facts, parts, planPage, hasPlan } from "../assets/programs.js";
+    import { DATES, STATES, STATE_NOTE, stateLabel, dayLabel, minutes, clockOf, flowOf, overlaps, wrongSlots, facts, parts, planPage, hasPlan } from "../assets/programs.js";
 
     const app = document.getElementById("app");
     const camp = await loadCamp("..", { onUpdate: (now) => Object.assign(camp, now) });
@@ -32,7 +32,7 @@
     const AREAS = [["concept", "컨셉", 3], ["flow", "진행 흐름", 7], ["how", "진행 방법", 12], ["supplies", "준비물", 5], ["questions", "나눔 질문", 4], ["care", "안전과 배려", 4], ["change", "상황이 바뀔 때", 3], ["ready", "미리 준비할 일", 3], ["memo", "메모", 2]];
     const KEYS = ["date", "start", "end", "title", "sub", "state", "place", "owner", ...FIELDS.map((f) => f[0]), ...AREAS.map((a) => a[0])];
     const find = (id) => t.programs.find((p) => p.id === id);
-    const badge = (s) => `<span class="badge ${{ 확정: "done", 제안: "doing" }[s] || ""}">${s}</span>`;
+    const badge = (s) => `<span class="badge ${{ 확정: "done", 제안: "doing" }[s] || ""}">${stateLabel(s)}</span>`;
     const dirty = () => draft && KEYS.some((k) => (draft[k] || "") !== (draft.base[k] || ""));
     addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
 
@@ -61,7 +61,7 @@
         <div class="three"><div class="field"><label for="f-date">날짜</label><select class="input" id="f-date" data-key="date" ${lock}>${DATES.map((x) => `<option value="${x}" ${x === d.date ? "selected" : ""}>${dayLabel(x)}</option>`).join("")}</select></div>
           ${input("start", "시작", `type="time" required ${lock}`)}<div class="field"><label for="f-end">끝</label><input class="input" id="f-end" data-key="end" type="time" value="${d.end === "24:00" ? "00:00" : esc(d.end)}" required ${lock}></div></div>
         <div id="check"></div>
-        <div class="field"><label for="f-state">상태</label><select class="input" id="f-state" data-key="state" ${lock}>${STATES.map((s) => `<option ${s === d.state ? "selected" : ""}>${s}</option>`).join("")}</select><p class="muted" id="state-note" style="margin:6px 0 0"></p></div>
+        <div class="field"><label for="f-state">상태</label><select class="input" id="f-state" data-key="state" ${lock}>${STATES.map((s) => `<option value="${s}" ${s === d.state ? "selected" : ""}>${stateLabel(s)}</option>`).join("")}</select><p class="muted" id="state-note" style="margin:6px 0 0"></p></div>
         ${input("place", "장소")}${input("owner", "담당", lock)}<div class="tags" id="owners" style="margin:-4px 0 14px" ${lock ? "hidden" : ""}></div>
         <details ${d.id ? "open" : ""}><summary>세부계획</summary>${FIELDS.map(([k, l]) => input(k, l)).join("")}
           ${AREAS.map(([k, l, n]) => `<div class="field"><label for="f-${k}">${l}</label>${k === "flow" ? `<p class="muted" style="margin:0 0 6px">한 줄에 "10분 | 할 일"처럼 적으면 시작 시각부터 이어서 계산해요.</p>` : ""}<textarea class="input" id="f-${k}" data-key="${k}" rows="${n}">${esc(d[k])}</textarea></div>`).join("")}</details>
