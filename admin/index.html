@@ -8,12 +8,7 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="../">← 안내 페이지</a>
-      <nav class="nav" id="nav" hidden><a href="../teacher/">교사용</a><a href="#" id="logout">잠금</a></nav>
-    </div>
-  </header>
+  <header class="topbar site"><script src="../assets/nav.js"></script></header>
 
   <main id="app">
     <form class="lock" id="lock">
@@ -27,15 +22,16 @@
   </main>
 
   <script type="module">
+    import { savedPass, onLogout } from "../assets/login.js";
     import { callServer, copyText, esc } from "../assets/common.js";
     import { AUTO } from "../assets/progress.js";
     import { answered } from "../assets/questions.js";
 
-    const KEY = "admin-pw";
-    const file = await (await fetch("../data/camp.json", { cache: "no-cache" })).json();
+    let pw = savedPass("admin");
+    const file = await (await fetch("../data/camp.json")).json();
     const { endpoint } = file.register;
-    const total = (await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json()).groups.flatMap((g) => g.questions).length;
-    const call = (body) => callServer(endpoint, { ...body, password: sessionStorage.getItem(KEY) });
+    const total = (await (await fetch("../data/pastor-questions.json")).json()).groups.flatMap((g) => g.questions).length;
+    const call = (body) => callServer(endpoint, { ...body, password: pw });
 
     /* ---------- 고칠 수 있는 영역 ---------- */
     const text = (key, label) => ({ key, label, type: "text" });
@@ -154,7 +150,6 @@
 
     function render(server) {
       const app = document.getElementById("app");
-      document.getElementById("nav").hidden = false;
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">관리자</span><h1 style="font-size:26px">페이지 수정</h1>
           <p class="muted" style="margin:0">고칠 영역을 열어 바꾸고, 영역마다 저장을 눌러 주세요.</p></div>
@@ -219,20 +214,17 @@
       try {
         render(await call({ action: "admin" }));
       } catch (e) {
-        sessionStorage.removeItem(KEY);
         error.textContent = e.message;
         btn.disabled = false; btn.textContent = "열기";
       }
     }
     document.getElementById("lock").addEventListener("submit", (e) => {
       e.preventDefault();
-      sessionStorage.setItem(KEY, document.getElementById("pw").value);
+      pw = document.getElementById("pw").value;
       unlock();
     });
-    document.getElementById("logout").addEventListener("click", (e) => {
-      e.preventDefault(); sessionStorage.removeItem(KEY); location.href = "../";
-    });
-    if (sessionStorage.getItem(KEY)) unlock();
+    onLogout();
+    if (pw) unlock();
   </script>
 </body>
 </html>
