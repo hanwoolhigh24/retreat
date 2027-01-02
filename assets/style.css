@@ -636,3 +636,4 @@ button.duty-line, button.my-line { cursor: pointer; }
 .slot-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .slot-line > .muted { flex: none; width: 36px; }
 .warn-text { color: #9a3412; }
+.night-row td { background: var(--accent-soft); font-weight: 600; }
