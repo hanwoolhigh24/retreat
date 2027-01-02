@@ -135,7 +135,7 @@
       if (key !== "staff" && !data.lists[key]) key = "supplies";
       const tabs = [...Object.entries(data.lists).map(([k, l]) => [k, l.title]), ["staff", "선생님 명단"]];
       const n = total();
-      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">준비 목록</h1>
+      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">준비 목록</h1>
           <p class="muted" style="margin:0">고친 뒤 저장을 누르면 구글 시트에도 들어가요.</p></div>
         ${data.warnings?.length ? `<div class="notice-box">${data.warnings.map(esc).join("<br>")}</div>` : ""}
         <div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="tab" type="button" role="tab" data-list="${k}" aria-selected="${k === key}">${esc(t)}${waiting(k) ? " •" : ""}</button>`).join("")}</div>
