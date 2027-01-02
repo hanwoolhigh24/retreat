@@ -553,3 +553,5 @@ button.duty-line, button.my-line { cursor: pointer; }
 .log-head { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; color: var(--ink-2); }
 .log-head b { color: var(--ink); }
 .tags[hidden] { display: none; }
+.who-check { margin-right: auto; color: var(--ink-2); }
+.who-bar { flex-wrap: wrap; }

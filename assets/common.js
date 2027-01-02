@@ -1,5 +1,9 @@
 // 모든 페이지가 함께 쓰는 도구
-import { myName, skipped, askName, showWho } from "./who.js";
+import { myName, skipped, askName, showWho, showCheck } from "./who.js";
+import { keptView, keepView, dropViews } from "./quick.js";
+
+// 비밀번호를 적는 동안 서버와 미리 연결해 둔다
+for (const href of ["https://script.google.com", "https://script.googleusercontent.com"]) document.head?.append(Object.assign(document.createElement("link"), { rel: "preconnect", href, crossOrigin: "anonymous" }));
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,6 +30,7 @@ function merge(base, live) {
  * 수련회 정보를 불러온다.
  * onUpdate를 주면 지난 내용을 먼저 돌려주고, 새 내용이 오면 onUpdate로 알려 준다.
  * wait를 주면 최신 내용을 받은 뒤에 돌려준다. 받지 못하면 camp.live가 false다.
+ * camp.ready는 새 내용을 확인하면 끝나는 약속이고, 받지 못하면 camp.failed가 true다.
  */
 export async function loadCamp(base = ".", { onUpdate, wait } = {}) {
   const res = await fetch(`${base}/data/camp.json`, { cache: "no-cache" });
@@ -41,25 +46,102 @@ export async function loadCamp(base = ".", { onUpdate, wait } = {}) {
     return live;
   });
   if (wait) return fresh.then((live) => ({ ...merge(file, live), live: true }), () => merge(file, old));
+  const camp = merge(file, old);
+  camp.ready = fresh.then(() => {}, () => { camp.failed = true; });
   fresh.then((live) => { if (JSON.stringify(live) !== JSON.stringify(old)) onUpdate?.({ ...merge(file, live), live: true }); }, () => {});
-  return merge(file, old);
+  return camp;
 }
 
-/** Apps Script에 요청을 보내고 결과를 받는다. 헤더를 넣지 않아야 사전 요청이 생기지 않는다. */
-export async function callServer(endpoint, body) {
+let saves = 0; // 이 화면에서 저장한 횟수. 저장 전에 떠난 답으로 화면을 되돌리지 않게 한다
+let opened = null; // 지금 연 화면 { endpoint, body }
+const SAVES = /Save$|^(save|open|staffAdd|alertDone)$/;
+
+async function ask(endpoint, body) {
   let result;
   try {
+    // 헤더를 넣지 않아야 사전 요청이 생기지 않는다
     const res = await fetch(endpoint, { method: "POST", body: JSON.stringify(body.password ? { ...body, by: myName() } : body) });
     result = await res.json();
   } catch {
     throw new Error("연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
   if (!result.ok) throw new Error(result.error);
+  return result;
+}
+
+/** Apps Script에 요청을 보내고 결과를 받는다. */
+export async function callServer(endpoint, body) {
+  const result = await ask(endpoint, body);
+  if (SAVES.test(body.action)) saved();
   if (!result.who) return result;
   // 이름을 고르면 고칠 수 있는 범위가 달라지므로 한 번 더 받는다
   if (!result.who.name && !skipped() && await askName(result.who)) return callServer(endpoint, body);
   showWho(result.who);
   return result;
+}
+
+const lastSave = () => { try { return +localStorage.getItem("camp-saved") || 0; } catch { return 0; } };
+
+// 저장한 뒤에는 보관한 화면이 모두 옛것이 된다. 지우고, 지금 화면과 첫 화면을 미리 받아 둔다.
+function saved() {
+  const turn = ++saves;
+  dropViews();
+  try { localStorage.setItem("camp-saved", Date.now()); } catch { /* 저장 공간을 쓸 수 없는 기기 */ }
+  if (!opened) return;
+  setTimeout(() => {
+    if (turn !== saves) return;
+    for (const action of new Set([opened.body.action, "teacher"])) {
+      ask(opened.endpoint, { ...opened.body, action, quick: "soon" }).then((r) => turn === saves && keepView(action, opened.body.password, r.who?.name, r), () => {});
+    }
+  }, 1500);
+}
+
+// 적던 것이나 열어 둔 창이 있으면 화면을 바꾸지 않는다
+function busy() {
+  const leaving = new Event("beforeunload", { cancelable: true });
+  dispatchEvent(leaving);
+  return leaving.defaultPrevented || !!document.querySelector("dialog[open], main[inert], .picker, main form:not(.lock) .input:focus") || !!document.activeElement?.matches("main input, main textarea, main select");
+}
+
+/**
+ * 화면을 연다. 보관한 내용이 있으면 바로 돌려주고, 뒤에서 새 내용을 받아 달라졌으면 onFresh로 알려 준다.
+ */
+export async function openView(endpoint, body, onFresh) {
+  opened = { endpoint, body };
+  const kept = await keptView(body.action, body.password, myName());
+  if (kept) { showWho(kept.who); check(kept); return kept; }
+  // 방금 저장한 기기에서는 저장 전의 답을 받지 않는다
+  const first = await callServer(endpoint, { ...body, quick: true, mine: Date.now() - lastSave() < 600000 });
+  if (first.cached) check(first); else keepView(body.action, body.password, first.who?.name, first);
+  return first;
+
+  async function check(shown) {
+    const turn = saves, plain = (v) => JSON.stringify({ ...v, readAt: "", cached: undefined });
+    showCheck("새 내용 확인 중…");
+    try {
+      const fresh = await ask(endpoint, { ...body, quick: "soon" });
+      if (turn !== saves) return showCheck("");
+      if (shown.who.name && !fresh.who.name) { dropViews(); location.reload(); return; } // 명단에서 이름이 바뀌었다
+      await keepView(body.action, body.password, fresh.who.name, fresh);
+      showWho(fresh.who);
+      if (plain(shown) === plain(fresh)) return showCheck("");
+      if (busy()) return showCheck("새 내용이 있어요", true);
+      showCheck("");
+      still(() => onFresh(fresh));
+    } catch (e) {
+      if (/비밀번호가 맞지 않아요/.test(e.message)) { dropViews(); sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload(); return; }
+      showCheck("새 내용을 확인하지 못했어요. 지난 내용이에요", true);
+    }
+  }
+}
+
+// 다시 그려도 보던 자리와 펼친 곳을 그대로 둔다
+function still(draw) {
+  const y = scrollY, name = (d) => d.id || d.querySelector("summary")?.textContent.replace(/[\d\s]+/g, "");
+  const open = new Set([...document.querySelectorAll("main details[open]")].map(name));
+  draw();
+  for (const d of document.querySelectorAll("main details")) if (open.has(name(d))) d.open = true;
+  scrollTo({ top: y, behavior: "instant" });
 }
 
 // 긴 페이지에서 지금 보고 있는 곳을 메뉴에 표시한다

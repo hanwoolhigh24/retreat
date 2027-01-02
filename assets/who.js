@@ -47,9 +47,19 @@ export function showWho(who) {
     bar.className = "who-bar";
     document.querySelector(".topbar")?.after(bar);
     bar.addEventListener("click", (e) => {
-      if (!e.target.closest("button")) return;
+      const b = e.target.closest("button");
+      if (!b) return;
+      if ("again" in b.dataset) { location.reload(); return; }
       sessionStorage.setItem(AGAIN, "1"); sessionStorage.removeItem(SKIP); location.reload();
     });
   }
   bar.innerHTML = `<span>${who.name && who.name !== ROLE[who.role] ? `<b>${esc(who.name)}</b> · ` : ""}${ROLE[who.role]}${who.name ? "" : " · 보기만 하는 중"}</span><button type="button" class="link">${who.name ? "이름 바꾸기" : "이름 고르기"}</button>`;
+}
+
+/** 보관한 내용을 보여 주는 동안의 안내. again이면 새로 보는 단추를 붙인다. */
+export function showCheck(text, again) {
+  const bar = document.querySelector(".who-bar");
+  if (!bar) return;
+  bar.querySelector(".who-check")?.remove();
+  if (text) bar.insertAdjacentHTML("afterbegin", `<span class="who-check" role="status">${text}${again ? ` <button type="button" class="link" data-again>새로 보기</button>` : ""}</span>`);
 }
