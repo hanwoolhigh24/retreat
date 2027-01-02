@@ -18,7 +18,7 @@
   </main>
 
   <script type="module">
-    import { callServer, esc } from "../assets/common.js";
+    import { callServer, openView, esc } from "../assets/common.js";
     import { LABELS, names as slotNames, missing } from "../assets/slots.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
@@ -147,7 +147,7 @@
       const error = document.getElementById("error"), btn = document.querySelector("#lock button");
       btn.disabled = true; btn.textContent = "불러오는 중…";
       try {
-        data = await callServer(endpoint, { action: "groups", password });
+        data = await openView(endpoint, { action: "groups", password }, (now) => { data = now; clean = JSON.stringify(data.groups); draw(); });
         clean = JSON.stringify(data.groups); pw = password;
         sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
         document.getElementById("logout").hidden = false;
