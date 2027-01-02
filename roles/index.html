@@ -18,7 +18,7 @@
   </main>
 
   <script type="module">
-    import { callServer, esc, daysUntil } from "../assets/common.js";
+    import { callServer, openView, esc, daysUntil } from "../assets/common.js";
     import { LABELS, ALL, BEFORE, needSlots, needText, names as slotNames, missing } from "../assets/slots.js";
     import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
     import { isMine } from "../assets/who.js";
@@ -252,7 +252,7 @@
       const btn = document.querySelector("#lock button");
       btn.disabled = true; btn.textContent = "확인 중…";
       try {
-        data = await callServer(endpoint, { action: "roles", password });
+        data = await openView(endpoint, { action: "roles", password }, (now) => { setData(now); draw(); });
         pw = password; opened = new Set(data.rows.slice(0, 1).map((r) => r.team));
         sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
         document.getElementById("logout").hidden = false;
