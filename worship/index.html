@@ -8,8 +8,7 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 수련회 한눈에</a>
-    <nav class="nav"><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <header class="topbar site"><script src="../assets/nav.js"></script></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">예배 준비</span><h1>예배 담당과 콘티</h1>
       <p class="muted">받은 비밀번호로 열어요. 관리자와 맡은 리더가 고칠 수 있어요.</p>
@@ -18,11 +17,12 @@
   </main>
 
   <script type="module">
+    import { savedPass, onLogout } from "../assets/login.js";
     import { callServer, openView, esc } from "../assets/common.js";
     import { LABELS } from "../assets/slots.js";
     import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
 
-    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const { endpoint } = (await (await fetch("../data/camp.json")).json()).register;
     const app = document.getElementById("app");
     const THEME = "주제 찬양";
     let pw, data, dirty = false, place, picking = "", group = "선생님";
@@ -222,19 +222,13 @@
       try {
         data = await openView(endpoint, { action: "worship", password }, (now) => { data = now; draw(); });
         pw = password; place = data.services[0].label;
-        sessionStorage.setItem(data.who.role === "admin" ? "admin-pw" : "teacher-pw", password);
-        document.getElementById("logout").hidden = false;
+        
         draw();
       } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
     }
     document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
-    document.getElementById("logout").addEventListener("click", (e) => {
-      e.preventDefault();
-      if (dirty && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return;
-      dirty = false; sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload();
-    });
-    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem("teacher-pw");
-    if (saved) unlock(saved);
+    onLogout(() => { if (dirty && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return false; dirty = false; });
+    if (savedPass()) unlock(savedPass());
   </script>
 </body>
 </html>
