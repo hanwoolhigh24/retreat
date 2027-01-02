@@ -33,6 +33,7 @@
     import { checkPlan } from "../assets/plan.js";
     import { teacherDays } from "../assets/programs.js";
     import { mineHtml } from "../assets/mine.js";
+    import { searchHtml, startSearch } from "../assets/search.js";
     import { attendTable } from "../assets/attend-table.js";
     import { planHtml, FLOOR_NAMES, LEGEND, headcount } from "../assets/floorplan.js";
 
@@ -161,6 +162,7 @@
           <h1 style="font-size:26px">${d > 0 ? `수련회까지 <span class="dnum">${d}일</span>` : d === 0 ? "오늘 수련회를 시작해요" : esc(camp.meta.label)}</h1>
           <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}</p>
           <div class="theme-box" id="theme-box">${themeHtml()}</div>
+          ${t.programs ? searchHtml() : ""}
           <p class="muted" style="margin:0">${esc(t.updated)} 기준</p>
         </div>
         <div id="alerts"></div>
@@ -241,6 +243,7 @@
       renderSheet(t.tabs, "");
       renderPlace(t.rooms || []);
       renderAlerts(t.alerts || []);
+      if (t.programs) startSearch(t);
       redraw = () => { renderProgress(t); if (t.people) renderPlan(t); };
       redraw();
       budgetNow = t.budget;
