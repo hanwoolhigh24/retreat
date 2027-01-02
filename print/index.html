@@ -28,7 +28,7 @@
     const pages = (p, size) => p.build({ t, camp }, size);
 
     function draw() {
-      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">출력물</h1>
+      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">출력물</h1>
           <p class="muted" style="margin:0">종이 크기를 고르고 누르면 지금 내용으로 PDF 파일을 만들어 내려받아요. ${esc(t.readAt.slice(0, 16))} 기준이에요.</p></div>
         ${!camp.failed ? "" : `<div class="notice-box">최신 일정을 받지 못해 지난 내용으로 만들어요.</div>`}
         <p class="att-done" id="done" role="status"></p><p class="error" id="fail" role="alert"></p>
