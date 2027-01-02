@@ -20,7 +20,7 @@
     import { savedPass, onLogout } from "../assets/login.js";
     import { callServer, openView, esc, daysUntil } from "../assets/common.js";
     import { LABELS, ALL, BEFORE, needSlots, needText, names as slotNames, missing } from "../assets/slots.js";
-    import { clashes, freePeople, askOverlap } from "../assets/overlap.js";
+    import { clashes, freePeople, askOverlap, overlapFree } from "../assets/overlap.js";
     import { isMine } from "../assets/who.js";
     import { namePicker, toggleName } from "../assets/people.js";
 
@@ -49,8 +49,8 @@
 
     // 지금 화면의 역할 담당과 예배 담당을 모은다. 같은 주요역할 안의 일은 한 가지 일로 본다.
     const keyOf = (r) => `${r.team}|${r.role}`;
-    const duties = () => [...data.rows.filter((r) => r.status !== "해당없음").flatMap((r) => Object.keys(PARTS).flatMap((k) => split(r[k]).map((who) => ({ who, what: `${[r.team, r.detail.split("\n")[0].slice(0, 40)].filter(Boolean).join(" · ")} (${PARTS[k]})`, slots: needSlots(r.need) || [], key: keyOf(r) })))), ...(data.busy || [])];
-    const both = (r, who, all = duties()) => clashes(all, who, needSlots(r.need), keyOf(r));
+    const duties = () => [...data.rows.filter((r) => r.status !== "해당없음" && !overlapFree(r.role)).flatMap((r) => Object.keys(PARTS).flatMap((k) => split(r[k]).map((who) => ({ who, what: `${[r.team, r.detail.split("\n")[0].slice(0, 40)].filter(Boolean).join(" · ")} (${PARTS[k]})`, slots: needSlots(r.need) || [], key: keyOf(r) })))), ...(data.busy || [])];
+    const both = (r, who, all = duties()) => overlapFree(r.role) ? [] : clashes(all, who, needSlots(r.need), keyOf(r));
 
     function change(r, next) {
       const old = before.get(r.row) || Object.fromEntries(KEYS.map((k) => [k, r[k] || ""]));
