@@ -28,7 +28,7 @@
     import { ownsProgram } from "../assets/who.js";
 
     const app = document.getElementById("app");
-    const camp = await loadCamp("..", { wait: true });
+    const camp = await loadCamp("..", { onUpdate: (now) => Object.assign(camp, now) });
     const QUICK = ["진행", "진행 보조", "세팅", "정리", "안내", "안전", "찬양팀", "방송팀", "조와 함께", "함께 참여", "식사", "휴식"];
     const VIEWS = { table: "전체 표", list: "시간순", person: "선생님별" };
     let t, pw, days, day = 0, edits = new Map(), message = "", error = "";
@@ -99,7 +99,7 @@
       app.innerHTML = `
         <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">일자별 타임스케줄</h1>
           <p class="muted" style="margin:0">${t.canEdit ? "칸을 누르면 그 시간의 선생님과 역할을 정하고, 프로그램을 누르면 담당과 내용을 고쳐요. 저장하면 구글 시트의 일차별 액션플랜 탭도 같은 모양으로 바뀌어요." : "시간대별 프로그램과 선생님 역할이에요. 내가 담당인 프로그램 시간의 칸은 눌러서 정할 수 있어요."}</p></div>
-        ${camp.live ? "" : `<div class="notice-box">최신 일정을 받지 못해 지난 내용으로 보여 드려요.</div>`}
+        ${!camp.failed ? "" : `<div class="notice-box">최신 일정을 받지 못해 지난 내용으로 보여 드려요.</div>`}
         <div class="plan-bar"><div class="tabs">${all.map((x, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${esc(x.label)} <small>${c.percent(c.days[i])}%</small></button>`).join("")}</div>
           <div class="tabs">${Object.entries(VIEWS).map(([k, l]) => `<button class="tab" type="button" data-view="${k}" aria-selected="${k === view}">${l}</button>`).join("")}</div>
           <div class="plan-tools"><button class="btn primary" type="button" data-pdf="day">이 날 A3 출력</button><button class="btn" type="button" data-pdf="all">3일 모두 A3</button>
@@ -262,8 +262,9 @@
     app.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("td[role=button]")) { e.preventDefault(); e.target.click(); } });
     app.addEventListener("change", (e) => { if (e.target.id === "who") { who = e.target.value; localStorage.setItem("plan-who", who); redraw(); } });
 
-    lockPage(camp.register.endpoint, (data, password) => {
+    lockPage(camp.register.endpoint, (data, password, again) => {
       t = data; pw = password; days = teacherDays(t, camp);
+      if (again) { draw(); return; }
       const today = new Date().toLocaleDateString("sv"), at = days.findIndex((d) => d.date === today);
       if (at >= 0) day = at; // 수련회 날에는 그날부터 보여 준다
       draw();
