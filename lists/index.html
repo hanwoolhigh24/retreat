@@ -8,8 +8,7 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar"><div class="topbar-inner"><a class="brand" href="../teacher/">← 수련회 한눈에</a>
-    <nav class="nav"><a href="../roles/">담당 지정</a><a href="../groups/">조편성</a><a href="#" id="logout" hidden>잠금</a></nav></div></header>
+  <header class="topbar site"><script src="../assets/nav.js"></script></header>
   <main id="app">
     <form class="lock" id="lock"><span class="eyebrow">선생님용</span><h1>준비 목록</h1>
       <p class="muted">받은 비밀번호로 열어요. 맡은 리더는 목록 전체를, 다른 분은 본인 담당과 본인 이동을 고쳐요.</p>
@@ -18,12 +17,13 @@
   </main>
 
   <script type="module">
+    import { savedPass, onLogout } from "../assets/login.js";
     import { callServer, openView, esc } from "../assets/common.js";
     import { LABELS } from "../assets/slots.js";
     import { namePicker, toggleName } from "../assets/people.js";
     import { isMine, leads } from "../assets/who.js";
 
-    const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
+    const { endpoint } = (await (await fetch("../data/camp.json")).json()).register;
     const app = document.getElementById("app");
     const PRINT = { supplies: "supplies", escape: "escape", rides: "rides", awards: "awards", night: "night", sound: "sound" };
     let pw, data, key = location.hash.slice(1) || "supplies", find = "", empty = false, mineOnly = false, side = "go", open = "", seq = 0;
@@ -247,21 +247,14 @@
       btn.disabled = true; btn.textContent = "불러오는 중…";
       try {
         data = await openView(endpoint, { action: "lists", password }, (now) => { data = now; draw(); });
-        pw = password; sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
-        document.getElementById("logout").hidden = false;
+        pw = password; 
         draw();
       } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
     }
     document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
-    document.getElementById("logout").addEventListener("click", (e) => {
-      e.preventDefault();
-      if (total() && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return;
-      for (const k of Object.keys(drafts)) delete drafts[k];
-      sessionStorage.removeItem("admin-pw"); sessionStorage.removeItem("teacher-pw"); location.reload();
-    });
+    onLogout(() => { if (total() && !confirm("저장하지 않은 내용이 있어요. 나갈까요?")) return false; for (const k of Object.keys(drafts)) delete drafts[k]; });
     addEventListener("hashchange", () => { if (data) { key = location.hash.slice(1); open = ""; draw(); } });
-    const saved = sessionStorage.getItem("admin-pw") || sessionStorage.getItem("teacher-pw");
-    if (saved) unlock(saved);
+    if (savedPass()) unlock(savedPass());
   </script>
 </body>
 </html>
