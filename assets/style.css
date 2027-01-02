@@ -644,3 +644,21 @@ button.duty-line, button.my-line { cursor: pointer; }
 .theme-box p { margin: 10px 0 0; }
 .sex-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
 .sex-row:first-child { border-top: 0; }
+.find { position: relative; margin: 0 0 12px; }
+.find .input { width: 100%; }
+.find-menu { position: absolute; z-index: 5; left: 0; right: 0; top: 54px; margin: 0; padding: 6px; list-style: none; max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 10px 30px rgb(15 25 40 / .16); }
+.find-menu[hidden] { display: none; }
+.find-menu li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: 10px; }
+.find-menu li[data-find] { cursor: pointer; }
+.find-menu small { flex: none; color: var(--ink-2); font-size: 13px; }
+.find-menu li[data-find]:hover, .find-menu li[aria-selected="true"] { background: var(--accent-soft); }
+.find-out { margin-top: 12px; }
+.find-out h2 { margin: 0 0 6px; }
+.find-out h3 { margin: 18px 0 4px; font-size: 16px; }
+.find-table small, .find-list small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-2); }
+.find-table .nowrap { white-space: nowrap; }
+.find-table th[scope="row"] { width: 88px; border-top: 1px solid var(--line); vertical-align: top; text-align: left; color: var(--ink-2); font-weight: 600; }
+.find-table td { overflow-wrap: anywhere; }
+.find-list { margin: 0; padding: 0; list-style: none; }
+.find-list li + li { margin-top: 8px; }
+.find-links { margin: 14px 0 0; }
