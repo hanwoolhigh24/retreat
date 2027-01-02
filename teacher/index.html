@@ -39,7 +39,7 @@
     const quiz = await (await fetch("../data/pastor-questions.json")).json();
 
     let redraw = () => {}, timer, budgetNow, ledgerNow = null;
-    const camp = await loadCamp("..", { onUpdate: (now) => { Object.assign(camp, now); redraw(); } });
+    const camp = await loadCamp("..", { onUpdate: (now) => { Object.assign(camp, now); redraw(); const b = document.getElementById("theme-box"); if (b) b.innerHTML = themeHtml(); } });
 
     const { endpoint } = camp.register;
 
@@ -67,7 +67,7 @@
 
     // 눌러서 펼치는 참석 명단
     const nameList = (id, title, people, none, options) => `<details class="card group" id="${id}"><summary>${title} ${people.length}명</summary>
-      ${people.length ? `${attendTable(people, options)}<p class="muted" style="margin:8px 0 0">● 참석, × 안 함, – 미정</p>` : `<p class="muted">${none}</p>`}</details>`;
+      ${people.length ? `${attendTable(people, options)}<p class="muted" style="margin:8px 0 0">● 참석, × 안 함. 비워 둔 칸은 안 함으로 세요.</p>` : `<p class="muted">${none}</p>`}</details>`;
 
     const pdfLink = (id) => `<a class="btn" href="../print/#${id}">PDF로 받기</a>`;
 
@@ -145,13 +145,23 @@
         <tbody>${day.items.map((p) => `<tr><td>${esc(p.time)}</td><td>${p.id ? `<a href="../programs/#${p.id}">${esc(p.title)}</a>` : esc(p.title)}${note(p.note)}</td><td>${statusBadge(p.status, p.due)}${p.due ? `<div class="muted" style="white-space:nowrap">${fmt(p.due)}까지</div>` : ""}</td></tr>`).join("")}</tbody></table></div></details>`).join("");
     }
 
+    const themeHtml = () => { const m = camp.meta, v = camp.venue, q = encodeURIComponent(v.address);
+      return `<b class="theme">${esc(m.theme)}</b>${m.subtitle ? `<span class="muted">${esc(m.subtitle)}</span>` : ""}
+        ${m.verseRef ? `<blockquote>${esc(m.verse)} <b>(${esc(m.verseRef)})</b></blockquote>` : ""}
+        <p>${esc(v.address)} <a href="https://map.naver.com/p/search/${q}" target="_blank" rel="noopener">네이버 지도</a> · <a href="https://map.kakao.com/link/search/${q}" target="_blank" rel="noopener">카카오맵</a></p>`; };
+
+    // 오는 사람 수와 그 아래 남녀. 성별을 모르는 분이 섞여 있으면 남녀는 적지 않는다
+    const headHtml = (n, [m, f] = [], bold = false) => `<td>${bold ? `<b>${n}</b>` : n}${n && m + f === n ? `<small>남${m} 여${f}</small>` : ""}</td>`;
+
     function render(t) {
       const d = daysUntil(camp.meta.start);
       document.getElementById("nav").hidden = false;
       document.getElementById("app").innerHTML = `
         <div class="hero" style="padding-bottom:8px">
           <h1 style="font-size:26px">${d > 0 ? `수련회까지 <span class="dnum">${d}일</span>` : d === 0 ? "오늘 수련회를 시작해요" : esc(camp.meta.label)}</h1>
-          <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}<br>${esc(t.updated)} 기준</p>
+          <p class="muted" style="margin:0">${esc(camp.meta.datesLabel)} · ${esc(camp.venue.name)}</p>
+          <div class="theme-box" id="theme-box">${themeHtml()}</div>
+          <p class="muted" style="margin:0">${esc(t.updated)} 기준</p>
         </div>
         <div id="alerts"></div>
         ${mineHtml(t, camp)}
@@ -163,8 +173,8 @@
           <div class="card">
             <div class="dday">학생 ${t.counts.total}명</div>
             <p class="muted" style="margin:0 0 10px">${[...t.counts.grades, ...t.counts.genders].map((x) => `${esc(x.label)} ${x.n}`).join(" · ")} · 교회 출발 버스 ${t.counts.bus}</p>
-            <table><thead><tr><th>시간</th><th>학생</th><th>선생님</th><th>합계</th></tr></thead><tbody>${t.counts.slots.flatMap((x) => [x, ...(t.counts.nights || []).filter((n) => n.after === x.label)]).map((x) => `<tr ${x.after ? `class="night-row"` : ""}><td>${esc(x.label)}</td><td>${x.n}</td><td>${x.staff}${x.unknown ? ` <span class="muted">(미정 ${x.unknown})</span>` : ""}</td><td><b>${x.n + x.staff}</b></td></tr>`).join("")}</tbody></table>
-            <p class="muted" style="margin:10px 0 0">선생님 ${t.counts.staff.total}명 가운데 ${t.counts.staff.answered}명이 참석 여부를 적었어요. 담당 교역자도 선생님 수에 들어 있어요. 학생 숙박은 그날 저녁에 참석하는 학생 수예요.</p>
+            <table class="head-count"><thead><tr><th>시간</th><th>학생</th><th>선생님</th><th>합계</th></tr></thead><tbody>${t.counts.slots.flatMap((x) => [x, ...(t.counts.nights || []).filter((n) => n.after === x.label)]).map((x) => `<tr ${x.after ? `class="night-row"` : ""}><td>${esc(x.label)}</td>${headHtml(x.n, x.kids)}${headHtml(x.staff, x.adults)}${headHtml(x.n + x.staff, x.kids && [x.kids[0] + x.adults[0], x.kids[1] + x.adults[1]], true)}</tr>`).join("")}</tbody></table>
+            <p class="muted" style="margin:10px 0 0">선생님 ${t.counts.staff.total}명 가운데 ${t.counts.staff.answered}명이 참석 여부를 적었어요. 하나라도 적었으면 비워 둔 칸은 불참으로 세고, 아무것도 적지 않은 ${t.counts.staff.waiting?.length || 0}명만 미정이에요. 담당 교역자도 선생님 수에 들어 있어요. 학생 숙박은 그날 저녁에 참석하는 학생 수예요.${t.counts.slots.some((x) => x.adults && x.staff > x.adults[0] + x.adults[1]) ? ` 선생님 성별을 아직 다 고르지 않아 남녀 수가 비어 있어요.${t.canEdit ? ` <a href="../lists/#staff">성별 고르기</a>` : ""}` : ""}</p>
             ${t.counts.staff.waiting?.length ? `<details style="margin-top:12px"><summary>아직 답하지 않은 선생님 ${t.counts.staff.waiting.length}명</summary><p>${t.counts.staff.waiting.map(esc).join(", ")}</p></details>` : ""}
             <p style="margin:12px 0 0">${t.canEdit ? `<a class="btn primary" href="../students/">신청 관리</a> ` : ""}<a class="btn" href="../contacts/">학생 연락처와 알러지</a> <a class="btn" href="../attend/">선생님 참석 적기</a> <a class="btn" href="../register/">학생 참가 신청서</a></p>
           </div>
