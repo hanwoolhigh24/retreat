@@ -18,7 +18,7 @@
   const showAdmin = mine?.role === "admin" || ADMIN.includes(here), admin = GROUPS.at(-1);
   // 로그인이 남아 있으면 비밀번호 칸을 보여 주지 않고 바로 연다. 관리자 화면은 관리자로 로그인했을 때만
   if (mine && (mine.role === "admin" || !ADMIN.includes(here))) html.classList.add("in");
-  header.insertAdjacentHTML("afterbegin", `<div class="topbar-inner"><a class="brand" href="../">고등부 수련회</a>
+  header.insertAdjacentHTML("afterbegin", `<div class="topbar-inner"><a class="brand" href="../teacher/">고등부 수련회</a>
     <nav class="nav" aria-label="전체 메뉴">${GROUPS.slice(0, -1).flatMap((g) => g[1]).map(link).join("")}<span data-admin ${showAdmin ? "" : "hidden"}>${admin[1].map(link).join("")}</span></nav>
     <button class="menu-open" type="button" data-menu aria-haspopup="dialog"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>전체</button>
     <button class="me" id="me" type="button" data-menu aria-haspopup="dialog" ${mine ? "" : "hidden"}>${mine ? safe(name && name !== ROLE[mine.role] ? `${name} · ${ROLE[mine.role]}` : ROLE[mine.role]) : ""}</button></div>
