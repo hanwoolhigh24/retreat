@@ -78,7 +78,7 @@
             <span class="muted">담당 <span class="${faint(first.owner)}">${esc(first.owner.text) || "미정"}</span> · 장소 <span class="${faint(first.place)}">${esc(first.place.text) || "미정"}</span></span></div>
           ${detail ? `<details><summary>세부 항목</summary><p class="pre">${esc(detail)}</p></details>` : ""}
           ${[...duties.values()].sort((x, y) => x.time.localeCompare(y.time)).map((x) => line({ ...x, text: x.v.text }, `<span class="dot k-${cellKind(x.v.text) || "none"}"></span><b class="${faint(x.v)}">${esc(x.v.text)}</b> <span>${x.names.map(esc).join(", ")}</span>${part(x) ? ` <small>${part(x)}</small>` : ""}`, "")).join("")}
-          ${empty.length ? line({ time: first.time, end, names: empty, text: "" }, `<span class="muted">안 정한 분 ${empty.length}명: ${empty.map(esc).join(", ")}</span>`, "") : ""}
+          ${empty.length ? line({ time: first.time, end, names: empty, text: "" }, `<span class="muted">안 정한 분 ${empty.length}명${empty.length > 5 ? "" : `: ${empty.map(esc).join(", ")}`}</span>`, "") : ""}
           ${ownRow(first) ? `<p class="slot-end">${ownId(b.id) ? `<button class="btn" type="button" data-program="${esc(b.id)}">${t.canEdit ? "담당과 내용" : "내용"}</button>` : ""}<button class="btn" type="button" data-duty="${first.time}|${end}||">+ 역할 넣기</button></p>` : ""}</div>`;
       }).join("");
     }
@@ -96,13 +96,13 @@
       const all = shown(), d = all[day], c = checkPlan(t, days, all), kinds = [...new Set(c.issues.map((i) => i.kind))], left = document.querySelector(".sheet-wrap")?.scrollLeft || 0, top = document.querySelector(".sheet-wrap")?.scrollTop || 0;
       const drafts = draftEdits(all), fill = drafts.edits.length + drafts.programs.length;
       app.innerHTML = `
-        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">선생님용</span><h1 style="font-size:26px">일자별 타임스케줄</h1>
-          <p class="muted" style="margin:0">${t.canEdit ? "칸을 누르면 그 시간의 선생님과 역할을 정하고, 프로그램을 누르면 담당과 내용을 고쳐요. 저장하면 구글 시트의 일차별 액션플랜 탭도 같은 모양으로 바뀌어요." : "시간대별 프로그램과 선생님 역할이에요. 내가 담당인 프로그램 시간의 칸은 눌러서 정할 수 있어요."}</p></div>
+        <div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">일자별 타임스케줄</h1>
+          <p class="muted" style="margin:0">${t.canEdit ? "칸을 누르면 역할을, 프로그램을 누르면 담당과 내용을 정해요." : "시간대별 프로그램과 선생님 역할이에요."}</p><details class="help"><summary>사용법</summary><p>${t.canEdit ? "저장하면 구글 시트의 일차별 액션플랜 탭도 같은 모양으로 바뀌어요. 흐린 글씨는 아직 정하지 않은 초안이에요." : "내가 담당인 프로그램 시간의 칸은 눌러서 정할 수 있어요. 흐린 글씨는 아직 정하지 않은 초안이에요."}</p></details></div>
         ${!camp.failed ? "" : `<div class="notice-box">최신 일정을 받지 못해 지난 내용으로 보여 드려요.</div>`}
         <div class="plan-bar"><div class="tabs">${all.map((x, i) => `<button class="tab" type="button" data-day="${i}" aria-selected="${i === day}">${esc(x.label)} <small>${c.percent(c.days[i])}%</small></button>`).join("")}</div>
           <div class="tabs">${Object.entries(VIEWS).map(([k, l]) => `<button class="tab" type="button" data-view="${k}" aria-selected="${k === view}">${l}</button>`).join("")}</div>
-          <div class="plan-tools"><button class="btn primary" type="button" data-pdf="day">이 날 A3 출력</button><button class="btn" type="button" data-pdf="all">3일 모두 A3</button>
-            ${t.canEdit && fill ? `<button class="btn" type="button" id="fill">초안 ${fill}칸 넣기</button>` : ""}${t.canEdit ? `<button class="btn" type="button" id="refresh">시트 다시 맞추기</button>` : ""}</div></div>
+          <div class="plan-tools"><button class="btn" type="button" data-pdf="day">A3 출력</button><details class="tools"><summary>도구</summary><div><button class="btn" type="button" data-pdf="all">3일 모두 A3 출력</button>
+            ${t.canEdit && fill ? `<button class="btn" type="button" id="fill">초안 ${fill}칸 넣기</button>` : ""}${t.canEdit ? `<button class="btn" type="button" id="refresh">시트 다시 맞추기</button>` : ""}</div></details></div></div>
         <p class="att-done plan-note" role="status" id="status">${esc(message)}</p><p class="error plan-note" role="alert">${esc(error)}</p>
         ${view === "table" ? tableHtml(d) : view === "list" ? listHtml(d) : personHtml(d)}
         ${view === "table" ? `<p class="muted legend"><span class="dot k-task"></span>맡은 일 <span class="dot k-team"></span>찬양·방송 <span class="dot k-off"></span>불참 <span class="draft">흐린 글씨</span>는 아직 정하지 않은 초안${d.away.length ? ` · 이날 오지 않는 분: ${d.away.map(esc).join(", ")}` : ""}</p>` : ""}
@@ -254,6 +254,7 @@
       }
       else if (b.id === "fill" || b.id === "refresh") {
         if (edits.size) { redraw("", "저장하지 않은 칸이 있어요. 먼저 저장해 주세요."); return; }
+        if (b.id === "fill" && !confirm(`아직 비어 있는 ${b.textContent.match(/\d+/)[0]}칸을 초안으로 채울까요? 이미 정한 칸은 그대로예요.`)) return;
         const fill = b.id === "fill", out = await send(fill ? { fill: true, ...draftEdits(shown()) } : { refresh: true, edits: [] }, b, fill ? "넣는 중…" : "맞추는 중…");
         if (out) redraw(fill ? `초안 ${out.r.count}칸을 넣었어요. 눌러서 고칠 수 있어요.` : "시트의 세 탭을 지금 내용으로 다시 그렸어요.", out.bad);
       }
