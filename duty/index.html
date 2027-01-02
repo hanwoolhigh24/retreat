@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body>
-  <header class="topbar"><div class="topbar-inner"><span class="brand" id="brand">고등부 수련회</span><span class="muted" id="progress"></span></div></header>
+  <header class="topbar"><div class="topbar-inner"><span class="brand" id="brand">고등부 27' 겨울수련회</span><span class="muted" id="progress"></span></div></header>
   <main id="app"><p class="muted" style="padding:40px 0">불러오는 중…</p></main>
 
   <script type="module">
@@ -22,7 +22,6 @@
     const key = location.hash.slice(1);
     const camp = await (await fetch("../data/camp.json", { cache: "no-cache" })).json();
     const { endpoint } = camp.register;
-    document.getElementById("brand").textContent = camp.meta.label;
 
     let data, picking = "", saving = false;
     // 아직 저장하지 않은 칸만 모은다: "예배|역할" → { before: 고치기 전 값, next: 적은 값, clash: 다른 사람이 먼저 바꿈 }
