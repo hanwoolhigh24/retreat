@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="../" id="brand">고등부 수련회</a>
+      <a class="brand" href="../" id="brand">고등부 27' 겨울수련회</a>
       <nav class="nav"><a href="../">← 안내로 돌아가기</a></nav>
     </div>
   </header>
@@ -27,7 +27,6 @@
       ? { ...camp.register, open: false, closedMessage: "신청 상태를 확인하지 못했어요. 잠시 후 페이지를 새로 고쳐 주세요." }
       : camp.register;
     document.title = `${meta.label} 참가 신청`;
-    document.getElementById("brand").textContent = meta.label;
     const app = document.getElementById("app");
 
     // "11일(목) 오전" → 날짜별로 묶어 오전, 오후, 저녁을 한 줄에 놓는다
@@ -110,7 +109,7 @@
 
           <div class="field">
             <label class="check"><input type="checkbox" name="agree" required>개인정보 수집과 이용에 동의합니다<span class="req">*</span></label>
-            <p class="muted" style="margin:6px 0 0">수집 항목: 이름, 학년, 성별, 휴대폰, 참석 시간, 건강 정보 · 목적: 수련회 운영과 연락 · 보관: 수련회 종료 후 정리</p>
+            <p class="muted" style="margin:6px 0 0">수집 항목: 이름, 학년, 성별, 휴대폰, 참석 시간, 건강 정보 · 목적: 수련회 운영과 연락 · 보는 사람: 고등부 선생님 · 보관: 수련회 종료 후 정리</p>
           </div>
           <div class="field">
             <label class="check"><input type="checkbox" name="agreeRrn" required>보험 가입을 위한 주민등록번호 수집과 이용에 동의합니다<span class="req">*</span></label>
