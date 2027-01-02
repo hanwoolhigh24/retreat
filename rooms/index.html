@@ -18,7 +18,7 @@
   </main>
 
   <script type="module">
-    import { callServer, esc } from "../assets/common.js";
+    import { callServer, openView, esc } from "../assets/common.js";
     import { planHtml, FLOOR_NAMES, LEGEND, canSleep, USES } from "../assets/floorplan.js";
 
     const { endpoint } = (await (await fetch("../data/camp.json", { cache: "no-cache" })).json()).register;
@@ -166,7 +166,7 @@
       const btn = document.querySelector("#lock button");
       btn.disabled = true; btn.textContent = "확인 중…";
       try {
-        data = await callServer(endpoint, { action: "rooms", password });
+        data = await openView(endpoint, { action: "rooms", password }, (now) => { data = now; readAt = Date.now(); for (const n of [...picked]) if (!person(n)) picked.delete(n); draw(); });
         pw = password; readAt = Date.now();
         sessionStorage.setItem(data.canEdit ? "admin-pw" : "teacher-pw", password);
         document.getElementById("logout").hidden = false;
