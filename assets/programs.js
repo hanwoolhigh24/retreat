@@ -4,7 +4,9 @@ import { jobsFor } from "./progress.js";
 
 export const DATES = ["2027-02-11", "2027-02-12", "2027-02-13"];
 export const STATES = ["확정", "제안", "선생님만", "뺌"];
-export const STATE_NOTE = { 확정: "안내 페이지에 이름이 나와요", 제안: "안내 페이지에는 (준비중)으로 나와요", 선생님만: "안내 페이지에는 나오지 않아요", 뺌: "어디에도 나오지 않아요. 언제든 되살릴 수 있어요" };
+/** 시트에는 '제안'으로 저장하고, 화면에는 '미확정'으로 보여 준다 */
+export const stateLabel = (s) => (s === "제안" ? "미확정" : s || "");
+export const STATE_NOTE = { 확정: "안내 페이지에 이름이 나와요", 제안: "안내 페이지에는 이름 대신 '논의중 (미확정)'으로 나와요", 선생님만: "안내 페이지에는 나오지 않아요", 뺌: "어디에도 나오지 않아요. 언제든 되살릴 수 있어요" };
 export const minutes = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 export const clockOf = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 export const dayLabel = (date) => `${+date.slice(8)}일(${"일월화수목금토"[new Date(`${date}T00:00:00`).getDay()]}) ${["첫째", "둘째", "셋째"][DATES.indexOf(date)]} 날`;
@@ -48,7 +50,7 @@ export const hasPlan = (p) => !!(p.flow || p.how || p.concept);
 export function planPage(p) {
   const bold = (content) => ({ content, styles: { fontStyle: "bold" } }), flow = flowOf(p).rows;
   return { title: p.sub ? `${p.title} "${p.sub}"` : p.title, blocks: [
-    { widths: [28], body: [["상태", p.state], ...facts(p)].map(([k, v]) => [bold(k), v]) },
+    { widths: [28], body: [["상태", stateLabel(p.state)], ...facts(p)].map(([k, v]) => [bold(k), v]) },
     ...(flow.length ? [{ heading: "진행 흐름", head: ["시각", "길이", "할 일"], widths: [28, 16], body: flow.map((r) => [r.time, r.min, r.text]) }] : []),
     // 글은 줄마다 한 칸으로 나눠, 길어도 다음 장으로 자연스럽게 이어지게 한다
     ...parts(p).map(([l, v]) => ({ heading: l, plain: true, body: v.split("\n").filter((x) => x.trim()).map((x) => [/^\[.*\]$/.test(x) ? bold(x.slice(1, -1)) : x]) })),

@@ -136,12 +136,12 @@ export function checkPlan(t, schedule, view = planView(t, schedule)) {
   const add = (kind, n, text, id) => issues.push({ kind, day: schedule[n]?.label.split(" ")[0] || "", text, id });
   const days = view.map((day, n) => {
     const items = schedule[n].items;
-    items.forEach((i, k) => { if (isBlank(i.title)) add("일정", n, `${i.time}~${items[k + 1]?.time || "끝"} 프로그램을 정해야 해요`, i.id); else if (i.state === "제안") add("일정", n, `${i.time} ${i.title}은(는) 아직 제안이에요. 정하면 '확정'으로 바꿔 주세요`, i.id); });
+    items.forEach((i, k) => { if (isBlank(i.title)) add("일정", n, `${i.time}~${items[k + 1]?.time || "끝"} 프로그램을 정해야 해요`, i.id); else if (i.state === "제안") add("일정", n, `${i.time} ${i.title}은(는) 아직 미확정이에요. 정하면 '확정'으로 바꿔 주세요`, i.id); });
     if (n < schedule.length - 1 && !items.some((i) => /취침/.test(i.title))) add("일정", n, "마지막 일정 뒤에 세면과 취침 시간이 없어요");
     if (!items.some((i) => /교사\s*(모임|기도)/.test(i.title)) && n < schedule.length - 1) add("일정", n, "교사모임 시간이 없어요. 필요 없으면 그대로 두세요");
     const out = { label: day.label, made: true, done: 0, all: 0 };
     day.rows.forEach((r, i) => {
-      if (day.rows[i - 1]?.id !== r.id && !isBlank(r.title) && !/^기상|취침/.test(r.title)) {
+      if (day.rows[i - 1]?.id !== r.id && !isBlank(r.title) && !/^(기상|휴식$|세면)|취침/.test(r.title)) {
         if (!r.owner.text || r.owner.draft) add("담당자", n, `${r.time} ${r.title}`, r.id);
         if ((!r.place.text || r.place.draft) && !/이동/.test(r.title)) add("장소", n, `${r.time} ${r.title}`, r.id);
       }

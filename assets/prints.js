@@ -19,7 +19,7 @@ function planPages(whole, size) {
   return Array.from({ length: parts }, (_, i) => {
     const from = i * per, day = { ...whole, names: whole.names.slice(from, from + per), rows: whole.rows.map((r) => ({ ...r, cells: r.cells.slice(from, from + per) })) };
     const { main, lines } = mergeDay(day), n = day.names.length;
-    const left = (r, k) => (main[k] ? [[r.title, r.item.sub].filter(Boolean).join("\n"), r.owner, r.place] : null);
+    const left = (r, k) => (main[k] ? [[r.title, r.item.sub, r.state === "제안" && "(미확정)"].filter(Boolean).join("\n"), r.owner, r.place] : null);
     const styled = (v, rows, styles = {}) => ({ content: typeof v === "string" ? v : v.text, rowSpan: rows, styles: { ...styles, ...(v.draft ? { textColor: 140 } : {}) } });
     return { title: `${day.label} 타임스케줄${parts > 1 ? ` (${i + 1}/${parts})` : ""}`, blocks: [{
       small: size === "a3" ? 5.6 : 5.4, fill: 18, onePage: true, widths: [15, 30, 15, 38, 20, ...Array(n).fill(159 / n)],
