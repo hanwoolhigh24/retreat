@@ -27,7 +27,7 @@
     import { DATES, STATES, STATE_NOTE, dayLabel, minutes, clockOf, flowOf, overlaps, wrongSlots, facts, parts, planPage, hasPlan } from "../assets/programs.js";
 
     const app = document.getElementById("app");
-    const camp = await loadCamp("..", { wait: true });
+    const camp = await loadCamp("..", { onUpdate: (now) => Object.assign(camp, now) });
     let t, pw, day = 0, open = "", draft = null, notes = [], error = "";
     const FIELDS = [["verse", "이어지는 말씀"], ["message", "남길 한마디"], ["staff", "필요한 선생님"]];
     const AREAS = [["concept", "컨셉", 3], ["flow", "진행 흐름", 7], ["how", "진행 방법", 12], ["supplies", "준비물", 5], ["questions", "나눔 질문", 4], ["care", "안전과 배려", 4], ["change", "상황이 바뀔 때", 3], ["ready", "미리 준비할 일", 3], ["memo", "메모", 2]];
@@ -160,8 +160,9 @@
       app.inert = false;
     });
 
-    lockPage(camp.register.endpoint, (data, password) => {
+    lockPage(camp.register.endpoint, (data, password, again) => {
       t = { ...data, programs: data.programs || [] }; pw = password;
+      if (again) { draw(); return; }
       const p = find(location.hash.slice(1));
       if (p) { open = p.id; day = DATES.indexOf(p.date); }
       draw(); if (p) keep(p.id);
