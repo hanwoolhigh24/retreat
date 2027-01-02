@@ -47,7 +47,7 @@
   </main>
 
   <script type="module">
-    import { loadCamp, callServer, esc, daysUntil } from "../assets/common.js";
+    import { loadCamp, callServer, openView, esc, daysUntil } from "../assets/common.js";
     import { answersHtml } from "../assets/questions.js";
     import { taskState, programs } from "../assets/progress.js";
     import { checkPlan } from "../assets/plan.js";
@@ -57,7 +57,7 @@
 
     const quiz = await (await fetch("../data/pastor-questions.json", { cache: "no-cache" })).json();
 
-    let redraw = () => {};
+    let redraw = () => {}, timer, budgetNow, ledgerNow = null;
     const camp = await loadCamp("..", { onUpdate: (now) => { Object.assign(camp, now); redraw(); } });
     const KEY = "teacher-pw";
 
@@ -257,7 +257,8 @@
       renderAlerts(t.alerts || []);
       redraw = () => { renderProgress(t); if (t.people) renderPlan(t); };
       redraw();
-      renderBudget(t.budget, null);
+      budgetNow = t.budget;
+      renderBudget(t.budget, ledgerNow);
     }
 
     /* ---------- 이삭의 집 배치도. 방을 누르면 그 층 아래에 자세한 내용이 나온다 ---------- */
@@ -344,9 +345,8 @@
     }
 
     // 화면을 켜 둔 동안 1분마다 결산 숫자만 새로 받는다
-    let timer;
-    function watchLedger(budget, pw) {
-      if (!endpoint) return renderBudget(budget, { connected: false });
+    function watchLedger(pw) {
+      if (!endpoint) return renderBudget(budgetNow, { connected: false });
       let shown = null;
       const tick = async () => {
         clearTimeout(timer);
@@ -356,7 +356,8 @@
         } catch (e) {
           shown = shown?.data ? { ...shown, fresh: false } : { error: e.message };
         }
-        renderBudget(budget, shown);
+        ledgerNow = shown;
+        renderBudget(budgetNow, shown);
         if (shown.connected !== false) timer = setTimeout(tick, 60000);
       };
       document.addEventListener("visibilitychange", () => { if (!document.hidden && shown?.connected !== false) tick(); });
@@ -414,7 +415,9 @@
         const t = await decrypt(pw).catch(() => { throw new Error("비밀번호가 맞지 않아요."); });
         return { ...t, sections: later, warnings: ["시트를 연결하기 전 미리보기예요."], tabs: { worship: [], roles: t.roles, supplies: [], sound: [], night: [], rides: [] } };
       }
-      const r = await callServer(endpoint, { action: "teacher", password: pw });
+      return view(await openView(endpoint, { action: "teacher", password: pw }, (now) => render(view(now))));
+    }
+    function view(r) {
       const empty = { briefing: [], timeline: [], budget: { note: "", income: [], expense: [] } };
       return { ...empty, ...r.content, pastor: r.pastor, people: r.people, songs: r.songs, sections: later, warnings: r.warnings, tabs: { ...r.tabs, rides: r.rides || [] }, rooms: r.rooms, groups: r.groups, counts: r.counts, canEdit: r.canEdit, alerts: r.alerts, plan: r.plan, escape: r.escape, programs: r.programs, sheetUrl: r.sheetUrl, updated: r.readAt.slice(0, 16) };
     }
@@ -435,7 +438,7 @@
       render(data);
       if (location.hash) openHash();
       if (endpoint) { alertTimer = setTimeout(watchAlerts, 120000); document.addEventListener("visibilitychange", watchAlerts); }
-      watchLedger(data.budget, pw);
+      watchLedger(pw);
     }
 
     document.getElementById("lock").addEventListener("submit", async (e) => {
