@@ -36,8 +36,8 @@
     }
     function draw() {
       const options = (key, all, of) => { const n = new Map(); data.rows.forEach((r) => n.set(of(r), (n.get(of(r)) || 0) + 1)); return `<option value="">${all}</option>${[...n].sort((a, b) => b[1] - a[1]).map(([v, c]) => `<option value="${esc(v)}" ${v === pick[key] ? "selected" : ""}>${esc(v)} (${c})</option>`).join("")}`; };
-      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><span class="eyebrow">관리자</span><h1 style="font-size:26px">수정 기록</h1>
-          <p class="muted" style="margin:0">웹에서 저장한 것이 새것부터 나와요. 이름은 고친 분이 화면에서 직접 고른 이름이에요. 구글 시트에서 바로 고친 것은 시트의 버전 기록에서 봐요.</p></div>
+      app.innerHTML = `<div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">수정 기록</h1>
+          <p class="muted" style="margin:0">웹에서 저장한 것이 새것부터 나와요.</p><details class="help"><summary>사용법</summary><p>이름은 고친 분이 화면에서 직접 고른 이름이에요. 구글 시트에서 바로 고친 것은 여기에 없고, 시트의 버전 기록에서 봐요.</p></details></div>
         <div class="two"><div class="field"><label for="h-name">누가</label><select class="input" id="h-name" data-pick="name">${options("name", "모두", nameOf)}</select></div>
           <div class="field"><label for="h-where">어디를</label><select class="input" id="h-where" data-pick="where">${options("where", "모두", (r) => r.where)}</select></div></div>
         <div class="list-find"><input class="input" id="h-find" type="search" placeholder="이름이나 낱말로 찾기" aria-label="찾기" value="${esc(pick.find)}"><button class="btn" type="button" id="again">새로 불러오기</button></div>
