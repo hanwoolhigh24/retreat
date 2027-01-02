@@ -126,8 +126,8 @@
       const ready = data.canEdit ? fromPastor() : { cells: [], songs: [] };
       const count = ready.cells.length + ready.songs.length;
       app.innerHTML = `
-        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">예배 준비</span><h1 style="font-size:26px">예배 담당과 콘티</h1>
-          <p class="muted" style="margin:0">${data.canEdit ? "명단에서 고르거나 직접 적어요. 여러 명은 쉼표로 이어요. 저장하면 시트의 개요와 찬양콘티 탭에도 들어가요." : "여기서는 볼 수만 있어요. 담당과 콘티는 관리자나 맡은 리더가 고쳐요."}</p></div>
+        <div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">예배 담당과 콘티</h1>
+          <p class="muted" style="margin:0">${data.canEdit ? "명단에서 고르거나 직접 적어요. 여러 명은 쉼표로 이어요." : "여기서는 볼 수만 있어요. 담당과 콘티는 관리자나 맡은 리더가 고쳐요."}</p></div>
         ${count ? `<div class="notice-box" style="margin-bottom:16px">교역자 답에서 가져올 것이 ${count}개 있어요. (담당 ${ready.cells.length}, 찬양 ${ready.songs.length})<br><button class="btn" type="button" id="import" style="margin-top:8px">빈칸에 가져오기</button></div>` : ""}
         <div class="tabs">${data.places.map((p) => `<button class="tab" type="button" data-place="${esc(p)}" aria-selected="${p === place}">${esc(p)}</button>`).join("")}</div>
         ${s ? `<section style="margin-top:20px"><h2>담당</h2><p class="lead">${esc(headcount(s))}</p><div class="card duty">${data.roles.map((r) => `<div class="duty-row"><label for="duty-${esc(r)}">${esc(r)}</label>
