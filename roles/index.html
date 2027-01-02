@@ -136,8 +136,8 @@
       const busyAll = duties();
       const teams = [...new Set(shown.map((r) => r.team))];
       app.innerHTML = `
-        <div class="hero" style="padding-bottom:8px"><span class="eyebrow">조직과 역할</span><h1 style="font-size:26px">역할 담당 지정</h1>
-          <p class="muted" style="margin:0">${data.canEdit ? "'지정'을 누르고 리더와 팀원, 시간, 마감일, 할 일 글과 진행 상태를 정해요. 하지 않는 일은 상태를 해당없음으로 바꿔요. 그 시간에 오지 않는 선생님은 고를 수 없어요. 저장하면 시트의 역할분담 탭에도 들어가요. (리더는 책임자 칸, 팀원은 도우미 칸)" : "내가 리더인 일은 할 일 글, 일정 메모, 팀원, 진행 상태를, 팀원인 일은 진행 상태를 고칠 수 있어요. 리더와 마감일은 관리자가 정해요."}</p></div>
+        <div class="hero" style="padding-bottom:8px"><h1 style="font-size:26px">역할 담당 지정</h1>
+          <p class="muted" style="margin:0">${data.canEdit ? "'지정'을 눌러 리더와 팀원, 마감일을 정해요." : "내가 맡은 일을 고칠 수 있어요."}</p><details class="help"><summary>사용법</summary><p>${data.canEdit ? "하지 않는 일은 상태를 해당없음으로 바꿔요. 그 시간에 오지 않는 선생님은 고를 수 없어요. 저장하면 시트의 역할분담 탭에도 들어가요. 리더는 책임자 칸, 팀원은 도우미 칸이에요." : "내가 리더인 일은 할 일 글, 일정 메모, 팀원, 진행 상태를, 팀원인 일은 진행 상태를 고칠 수 있어요. 리더와 마감일은 관리자가 정해요."}</p></details></div>
         <div class="tabs"><button class="tab" type="button" data-only="" aria-selected="${!onlyEmpty && !onlyMine}">전체 ${data.rows.length}</button>
           <button class="tab" type="button" data-only="1" aria-selected="${onlyEmpty}">리더 미정 ${todo}</button>
           ${data.who.name ? `<button class="tab" type="button" data-only="me" aria-selected="${onlyMine}">내 일 ${data.rows.filter(mine).length}</button>` : ""}</div>${data.areas && !onlyEmpty && !onlyMine ? areasHtml() : ""}
@@ -254,8 +254,12 @@
       try {
         data = await openView(endpoint, { action: "roles", password }, (now) => { setData(now); draw(); });
         pw = password; opened = new Set(data.rows.slice(0, 1).map((r) => r.team));
+        onlyEmpty = location.hash === "#empty";
+        const from = rowOf(+location.hash.replace("#row-", ""));
+        if (from) { opened.add(from.team); if (scope(from)) { picking = from.row; part = scope(from) === "lead" ? "helpers" : "owner"; } }
         
         draw();
+        if (from) document.getElementById(`row-${from.row}`)?.scrollIntoView({ block: "center" });
       } catch (e) { error.textContent = e.message; btn.disabled = false; btn.textContent = "열기"; }
     }
     document.getElementById("lock").addEventListener("submit", (e) => { e.preventDefault(); unlock(document.getElementById("pw").value); });
