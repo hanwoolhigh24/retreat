@@ -189,7 +189,7 @@ function markNav() {
   now.setAttribute("aria-current", "true");
   nav.scrollLeft = now.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + now.offsetWidth / 2;
 }
-if (nav) addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(markNav); } }, { passive: true });
+if (nav?.querySelector('a[href^="#"]')) addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(markNav); } }, { passive: true });
 
 export function telLink(phone) {
   return `tel:${String(phone).replace(/[^0-9+]/g, "")}`;

@@ -629,3 +629,9 @@ button.duty-line, button.my-line { cursor: pointer; }
 .fold .card { box-shadow: none; }
 #programs-body a { display: inline-block; padding: 6px 0; }
 .rooms > .card + .card { margin-top: 0; }
+
+/* 신청 관리 */
+.paid { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+.slot-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.slot-line > .muted { flex: none; width: 36px; }
+.warn-text { color: #9a3412; }

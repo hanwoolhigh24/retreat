@@ -6,9 +6,9 @@
     ["일정", [["plan", "타임스케줄"], ["programs", "프로그램"], ["worship", "예배·콘티"]]],
     ["사람", [["roles", "담당 지정"], ["groups", "조편성"], ["rooms", "방 배정"], ["attend", "참석"]]],
     ["준비", [["lists", "준비 목록"], ["print", "출력물"]]],
-    ["관리자", [["admin", "페이지 수정"], ["history", "수정 기록"]]],
+    ["관리자", [["students", "신청 관리"], ["admin", "페이지 수정"], ["history", "수정 기록"]]],
   ];
-  const ADMIN = ["admin", "history"], ROLE = { admin: "관리자", leader: "리더" };
+  const ADMIN = ["students", "admin", "history"], ROLE = { admin: "관리자", leader: "리더" };
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const login = () => { try { const x = JSON.parse(read("camp-login")); return x?.until > Date.now() ? x : null; } catch { return null; } };
   const safe = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
