@@ -36,7 +36,7 @@
     const off = (p) => (p ? SLOTS.filter((k) => p.slots[k] === "×") : []);
     const note = (p) => { const o = off(p); return !o.length ? "" : o.length === SLOTS.length ? "모두 불참" : `${slotNames(o)} 불참`; };
     const room = (p) => (p?.room ? (/^\d+$/.test(p.room) ? `${p.room}호` : p.room) : "");
-    const FILTERS = { 학생: (p) => p.kind === "학생", 남학생: (p) => p.gender === "남", 여학생: (p) => p.gender === "여", 선생님: (p) => p.kind !== "학생" };
+    const FILTERS = { 학생: (p) => p.kind === "학생", 남학생: (p) => p.kind === "학생" && p.gender === "남", 여학생: (p) => p.kind === "학생" && p.gender === "여", 선생님: (p) => p.kind !== "학생" };
     const kids = (g) => g.members.filter((m) => !isStaff(m.role));
     const count = (g, test) => kids(g).filter((m) => person(m.name) && test(person(m.name))).length;
     const spare = () => data.people.filter((p) => p.kind === "학생" && !groupOf(p.label) && off(p).length < SLOTS.length);
